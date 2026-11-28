@@ -1,0 +1,265 @@
+// ============================================================
+// Tipos centrales del Cotizador Mirbla
+// ============================================================
+
+export type Rol = 'ADMIN' | 'TECNICO' | 'COMERCIAL' | 'GESTOR'
+
+export interface Usuario {
+  id: number
+  nombre: string
+  email: string
+  roles: Rol[]
+}
+
+export interface AuthState {
+  usuario: Usuario | null
+  accessToken: string | null
+  refreshToken: string | null
+}
+
+// ── Estados de cotización ───────────────────────────────────
+export type EstadoCotizacion =
+  | 'borrador_tecnico'
+  | 'pendiente_precio'
+  | 'en_proceso_comercial'
+  | 'en_revision'
+  | 'lista_para_generar'
+  | 'generada'
+
+export const ESTADO_LABELS: Record<EstadoCotizacion, string> = {
+  borrador_tecnico: 'Borrador técnico',
+  pendiente_precio: 'Pendiente precio',
+  en_proceso_comercial: 'En proceso comercial',
+  en_revision: 'En revisión',
+  lista_para_generar: 'Lista para generar',
+  generada: 'Generada',
+}
+
+export const ESTADO_COLOR: Record<EstadoCotizacion, string> = {
+  borrador_tecnico: 'gris',
+  pendiente_precio: 'amarillo',
+  en_proceso_comercial: 'azul',
+  en_revision: 'naranja',
+  lista_para_generar: 'verde-claro',
+  generada: 'verde',
+}
+
+// ── Cotización ─────────────────────────────────────────────
+export interface CotizacionResumen {
+  id: number
+  referenciaInterna: string
+  cliente: string
+  clienteFinal?: string
+  proyecto?: string
+  nombreProyecto?: string
+  estado: EstadoCotizacion
+  fecha: string
+  creadoPor?: string
+}
+
+export interface ItemCotizacion {
+  id: number
+  numeroDisplay: string
+  plantillaId: string
+  titulo: string
+  descripcionBreve?: string
+  cantidad: number
+  tag?: string
+  detalle?: string
+  opciones: Record<string, string>
+  bloquesExcluidos: string[]
+  detallesBloque: Record<string, string>
+  bomba?: BombaRef | null
+  relacion: { tipo: 'principal' | 'alternativa' | 'opcional' }
+  precioUnitario?: number | null
+  incluidoEnTotal?: boolean
+}
+
+export interface BombaRef {
+  familiaId: string
+  modeloId: string
+  golpes: number
+  cabezal: string
+}
+
+export interface NotaCotizacion {
+  id: number
+  texto: string
+  tipo: 'aclaratoria' | 'desvio'
+}
+
+export interface EncabezadoCotizacion {
+  referenciaInterna: string
+  cliente: string
+  clienteFinal?: string
+  contacto?: string
+  nombreProyecto?: string
+  prNumero?: string
+  revision?: string
+  ciudad?: string
+  fecha: string
+  unidades?: { presion: string; caudal: string }
+  tipoPropuesta?: 'firme' | 'budget'
+}
+
+export interface CotizacionDetalle {
+  id: number
+  referenciaInterna: string
+  cliente: string
+  clienteFinal?: string
+  contacto?: string
+  nombreProyecto?: string
+  prNumero?: string
+  revision?: string
+  ciudad?: string
+  fecha: string
+  estado: EstadoCotizacion
+  tipoPropuesta: 'firme' | 'budget'
+  unidades: { presion: string; caudal: string }
+  items: ItemCotizacion[]
+  notas: NotaCotizacion[]
+  garantiaIncluida: boolean
+  condiciones: CondicionOperacion[]
+  comercial?: CondicionesComerciales
+  motivoDevolucion?: string
+  creadoPor?: string
+}
+
+export interface CondicionOperacion {
+  id?: number
+  parametroId: string
+  valor: string | number
+  observacion?: string
+}
+
+// ── Comercial ──────────────────────────────────────────────
+export type Moneda = 'USD' | 'ARS' | 'EUR'
+
+export interface CondicionesComerciales {
+  moneda: Moneda
+  ivaPct: number
+  formaPago: string
+  plazoEntregaDias: number
+  lugarEntrega: string
+  validezDias: number
+  condicionesGenerales?: string
+  leyendaOC?: string
+  notaComercial?: string
+}
+
+export interface PrecioItem {
+  itemId: number
+  precioUnitario: number | null
+  incluirEnTotal: boolean
+}
+
+// ── Catálogo ───────────────────────────────────────────────
+export interface NodoCatalogo {
+  id: string
+  tipo: 'tipo' | 'familia' | 'modelo' | 'plantilla'
+  nombre: string
+  hijos?: NodoCatalogo[]
+  datos?: Record<string, unknown>
+}
+
+export interface TablaDesempenoApi {
+  id?: number
+  modeloId?: string
+  golpesPorMinuto: number
+  cabezalCodigo: string
+  cabezalDescripcion?: string
+  caudalMinLh: number
+  caudalMaxLh: number
+  presionMaxBar: number
+}
+
+export interface ModeloBombaApi {
+  id: string
+  familiaId?: string
+  nombre?: string
+  altaPresion?: boolean
+  pesoKg?: number
+  potenciaMotorKw?: number
+  tablaDesempeno: TablaDesempenoApi[]
+}
+
+export interface FamiliaBombaApi {
+  id: string
+  nombre: string
+  norma?: string
+  svgKey?: string
+  motorEstandar?: string
+  parrafoEstandar?: string[]
+  caracteristicasFijas?: string[]
+  cabezales?: Record<string, string>
+  modelos: ModeloBombaApi[]
+}
+
+export interface NodoNavegacion {
+  id: string
+  nombre: string
+  color?: string
+  descripcion?: string
+  svgKey?: string
+  hoja?: { plantillaId: string; bomba?: BombaRef }
+  hijos?: NodoNavegacion[]
+}
+
+// ── PDF ───────────────────────────────────────────────────
+export interface PdfResponse {
+  url: string
+  expiresAt: string
+}
+
+// ── Admin: Usuario ─────────────────────────────────────────
+export interface UsuarioAdmin {
+  id: number
+  nombre: string
+  email: string
+  roles: Rol[]
+  activo: boolean
+}
+
+export interface UsuarioCreado extends UsuarioAdmin {
+  passwordGenerado: string
+  passwordTemporal: boolean
+  creadoAt: string
+}
+
+// ── Admin: Cliente ─────────────────────────────────────────
+export interface Cliente {
+  id: number
+  nombre: string
+  clientesFinales?: ClienteFinal[]
+}
+
+export interface ClienteFinal {
+  id: number
+  nombre: string
+}
+
+// ── Admin: Parámetro ───────────────────────────────────────
+export interface Parametria {
+  id: number
+  clave: string
+  valor: string
+  descripcion?: string
+}
+
+// ── Admin: Auditoría ───────────────────────────────────────
+export interface AuditoriaEntry {
+  id: number
+  timestamp: string
+  usuario: string
+  accion: string
+  cotizacionRef?: string
+}
+
+// ── Paginación ─────────────────────────────────────────────
+export interface Paginated<T> {
+  content: T[]
+  totalElements: number
+  totalPages: number
+  number: number
+  size: number
+}

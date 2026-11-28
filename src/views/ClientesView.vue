@@ -49,7 +49,7 @@ function initials(empresa) {
   return empresa.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()
 }
 
-const AVATAR_COLORS = ['#046bd2', '#1A6835', '#7B2D8B', '#C85A00', '#334155', '#1e293b', '#045cb4']
+const AVATAR_COLORS = ['#1B2435', '#C0392B', '#2E7D4F', '#2458A6', '#B7791F', '#5C5A55']
 function avatarColor(id) {
   const idx = parseInt(id.replace(/\D/g, '')) % AVATAR_COLORS.length
   return AVATAR_COLORS[idx] || AVATAR_COLORS[0]
@@ -213,7 +213,7 @@ function avatarColor(id) {
 .main-content { flex: 1; overflow-y: auto; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6); }
 
 .page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
-.page-title { font-size: var(--font-size-2xl); font-weight: 800; color: var(--color-text-primary); letter-spacing: -0.02em; }
+.page-title { font-size: var(--font-size-2xl); font-weight: 700; color: var(--color-text-primary); letter-spacing: -0.02em; }
 .page-subtitle { font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: 2px; }
 
 .header-actions { display: flex; align-items: center; gap: var(--space-3); }
@@ -316,7 +316,7 @@ function avatarColor(id) {
 .avatar {
   width: 42px; height: 42px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-size: var(--font-size-sm); font-weight: 800; color: #fff;
+  font-size: var(--font-size-sm); font-weight: 700; color: #fff;
   flex-shrink: 0; letter-spacing: 0.03em;
 }
 .card-name { flex: 1; min-width: 0; }

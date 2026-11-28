@@ -70,7 +70,7 @@ defineProps({
 }
 
 .logo-name {
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-navy);
 }

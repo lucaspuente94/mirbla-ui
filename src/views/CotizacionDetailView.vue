@@ -6,15 +6,22 @@ import StatusBadge from '@/components/StatusBadge.vue'
 import PdfDocument from '@/components/pdf/PdfDocument.vue'
 import { generatePdf } from '@/composables/usePdfGenerator.js'
 import { COTIZACIONES } from '@/data/cotizaciones.js'
+import { presetComoForm } from '@/data/presets.js'
+import { construirCotizacionDesdeForm } from '@/domain/cotizacion.js'
 
 const router = useRouter()
 const route = useRoute()
 
 const id = Number(route.params.id)
 const cot = computed(() => COTIZACIONES.find(c => c.id === id))
+const cotizacion = computed(() => {
+  const form = presetComoForm(id)
+  return form ? construirCotizacionDesdeForm(form) : null
+})
 
 const pdfDocRef = ref(null)
 const pdfState = shallowRef('idle') // idle | loading | done
+const totalPaginas = computed(() => pdfDocRef.value?.totalPaginas ?? 1)
 
 async function descargarPDF() {
   pdfState.value = 'loading'
@@ -138,9 +145,9 @@ async function descargarPDF() {
 
         <!-- Right: scaled PDF preview -->
         <div class="pdf-live-preview" aria-label="Vista previa del documento">
-          <div class="pdf-scale-outer">
+          <div class="pdf-scale-outer" :style="{ height: `calc(${totalPaginas} * 1123px * var(--s) + ${totalPaginas - 1} * 12px)` }">
             <div class="pdf-scale-inner">
-              <PdfDocument ref="pdfDocRef" />
+              <PdfDocument v-if="cotizacion" ref="pdfDocRef" :cotizacion="cotizacion" />
             </div>
           </div>
         </div>
@@ -217,9 +224,9 @@ async function descargarPDF() {
 
 .page-title {
   font-size: var(--font-size-xl);
-  font-weight: 800;
+  font-weight: 700;
   color: var(--color-text-primary);
-  font-family: 'SFMono-Regular', monospace;
+  font-family: var(--font-mono);
   letter-spacing: 0.01em;
 }
 
@@ -282,7 +289,7 @@ async function descargarPDF() {
 }
 
 .info-row code {
-  font-family: 'SFMono-Regular', monospace;
+  font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--color-primary);
   font-weight: 700;
@@ -433,7 +440,6 @@ async function descargarPDF() {
 .pdf-scale-outer {
   --s: 0.72;
   width: calc(794px * var(--s));
-  height: calc(4492px * var(--s));
   margin: 0 auto;
   position: relative;
 }

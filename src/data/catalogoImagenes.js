@@ -11,7 +11,7 @@ export const CATALOGO_SVG = {
     <!-- Tanque principal -->
     <rect x="155" y="34" width="66" height="104" rx="3" fill="#EDF2F8" stroke="#2C3E50" stroke-width="1.8"/>
     <!-- Nivel líquido -->
-    <rect x="156" y="80" width="64" height="57" fill="#BFDBFE" opacity="0.35" rx="0 0 2 2"/>
+    <rect x="156" y="80" width="64" height="57" fill="#BFDBFE" opacity="0.35"/>
     <!-- Compartimento interno -->
     <line x1="188" y1="34" x2="188" y2="138" stroke="#9AA1B0" stroke-width="1.2" stroke-dasharray="4 2"/>
     <!-- Sensor nivel -->
@@ -27,7 +27,7 @@ export const CATALOGO_SVG = {
     <!-- Piping bomba → tanque -->
     <path d="M95 126 H138 V148 H155" stroke="#2C3E50" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     <!-- Salida tanque -->
-    <path d="M188" y1="138" d="M188 138 V162" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
+    <path d="M188 138 V162" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
     <path d="M180 162 H196" stroke="#2C3E50" stroke-width="2" stroke-linecap="round"/>
     <!-- VFD box -->
     <rect x="8" y="18" width="46" height="38" rx="3" fill="#F0F4F8" stroke="#9AA1B0" stroke-width="1.4"/>
@@ -227,7 +227,7 @@ export const CATALOGO_SVG = {
     <!-- Tanque BIN exterior -->
     <rect x="80" y="30" width="120" height="110" rx="4" fill="#EDF2F8" stroke="#2C3E50" stroke-width="1.8"/>
     <!-- Nivel líquido -->
-    <rect x="81" y="80" width="118" height="59" fill="#BFDBFE" opacity="0.3" rx="0 0 3 3"/>
+    <rect x="81" y="80" width="118" height="59" fill="#BFDBFE" opacity="0.3"/>
     <!-- Eje agitador (vertical, centrado) -->
     <line x1="140" y1="30" x2="140" y2="140" stroke="#2C3E50" stroke-width="2.5" stroke-linecap="round"/>
     <!-- Cono superior (doble cono) -->
