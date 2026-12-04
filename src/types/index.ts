@@ -289,6 +289,29 @@ export interface NomencladorAdmin {
   reglas: ReglaNomenclador[]
 }
 
+export interface PublicacionNomenclador {
+  id: number
+  fecha: string
+  usuario: string
+  nota: string | null
+}
+
+export interface EstadoPublicacion {
+  pendiente: boolean
+  ultima: PublicacionNomenclador
+}
+
+export interface VistaPreviaNomenclador {
+  codigo: string
+  secciones: { posicionId: string; titulo: string; parrafos: string[] }[]
+}
+
+export interface ImportacionNomenclador {
+  creados: number
+  actualizados: number
+  sinCambios: number
+}
+
 export interface CambioNomenclador {
   id: number
   entidad: string

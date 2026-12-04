@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, shallowRef, watch } from 'vue'
+import { computed, reactive, shallowRef, useTemplateRef, watch } from 'vue'
 import { tienePendientes } from '@/composables/useNomencladorAdmin'
 import type { CodigoPayload } from '@/api/admin'
 
@@ -17,15 +17,21 @@ const props = defineProps<{
   ultima: boolean
   seleccionada: boolean
   guardar: (payload: CodigoPayload) => Promise<boolean>
+  eliminar: () => Promise<boolean>
+  reglas?: { texto: string; nota: string | null }[]
 }>()
-const emit = defineEmits<{ mover: [delta: -1 | 1]; foco: [] }>()
+const emit = defineEmits<{ mover: [delta: -1 | 1]; foco: []; arrastre: []; soltar: [] }>()
 
-const borrador = reactive({ corta: '', comercial: '', valor: '' })
+const borrador = reactive({ codigo: '', corta: '', comercial: '', valor: '' })
 const guardado = shallowRef(false)
+const destino = shallowRef(false)
+const borradoArmado = shallowRef(false)
+const filaEl = useTemplateRef<HTMLTableRowElement>('filaEl')
 
 watch(
   () => props.fila,
   (f) => {
+    borrador.codigo = f.codigo
     borrador.corta = f.descripcionCorta
     borrador.comercial = f.descripcionComercial ?? ''
     borrador.valor = f.valorNumerico == null ? '' : String(f.valorNumerico)
@@ -35,6 +41,7 @@ watch(
 
 const modificada = computed(
   () =>
+    borrador.codigo.trim().toUpperCase() !== props.fila.codigo ||
     borrador.corta !== props.fila.descripcionCorta ||
     borrador.comercial !== (props.fila.descripcionComercial ?? '') ||
     borrador.valor !== (props.fila.valorNumerico == null ? '' : String(props.fila.valorNumerico)),
@@ -42,8 +49,9 @@ const modificada = computed(
 const pendiente = computed(() => tienePendientes(borrador.comercial))
 
 async function persistir(activo = props.fila.activo) {
-  if (!borrador.corta.trim()) return
+  if (!borrador.corta.trim() || !borrador.codigo.trim()) return
   const ok = await props.guardar({
+    codigo: borrador.codigo.trim().toUpperCase(),
     descripcionCorta: borrador.corta,
     descripcionComercial: borrador.comercial || null,
     valorNumerico: borrador.valor === '' ? null : Number(borrador.valor),
@@ -57,13 +65,43 @@ async function persistir(activo = props.fila.activo) {
 function alSalir() {
   if (modificada.value) persistir()
 }
+
+function empezarArrastre(e: DragEvent) {
+  if (filaEl.value) e.dataTransfer?.setDragImage(filaEl.value, 12, 12)
+  e.dataTransfer!.effectAllowed = 'move'
+  emit('arrastre')
+}
+
+function soltar() {
+  destino.value = false
+  emit('soltar')
+}
+
+/** Borrar pide un segundo clic; si no llega en unos segundos se desarma. */
+function pedirBorrado() {
+  if (borradoArmado.value) return props.eliminar()
+  borradoArmado.value = true
+  setTimeout(() => (borradoArmado.value = false), 3000)
+}
 </script>
 
 <template>
-  <tr class="fila" :class="{ 'fila--inactiva': !fila.activo, 'fila--sel': seleccionada }" @focusin="emit('foco')">
+  <tr
+    ref="filaEl"
+    class="fila"
+    :class="{ 'fila--inactiva': !fila.activo, 'fila--sel': seleccionada, 'fila--destino': destino }"
+    @focusin="emit('foco')"
+    @dragover.prevent="destino = true"
+    @dragleave="destino = false"
+    @drop.prevent="soltar"
+  >
     <td class="c-cod">
-      <code>{{ fila.codigo }}</code>
+      <div class="cod-linea">
+        <span v-if="!primera || !ultima" class="asa" draggable="true" title="Arrastrar para ordenar" aria-hidden="true" @dragstart="empezarArrastre">⠿</span>
+        <input v-model="borrador.codigo" class="cod" maxlength="50" aria-label="Código" @blur="alSalir" />
+      </div>
       <span v-if="pendiente" class="marca" title="El texto tiene partes XXX para completar">a completar</span>
+      <span v-for="r in reglas" :key="r.texto" class="marca marca--regla" :title="r.nota ?? undefined">{{ r.texto }}</span>
     </td>
     <td class="c-corta">
       <textarea v-model="borrador.corta" rows="2" aria-label="Descripción corta" @blur="alSalir"></textarea>
@@ -87,6 +125,9 @@ function alSalir() {
           <input type="checkbox" :checked="fila.activo" @change="persistir(!fila.activo)" />
           <span class="track"><span class="thumb"></span></span>
         </label>
+        <button class="ico ico--borrar" :class="{ armado: borradoArmado }" :title="borradoArmado ? 'Clic de nuevo para borrar' : 'Borrar'" @click="pedirBorrado">
+          {{ borradoArmado ? '¿Borrar?' : '×' }}
+        </button>
       </div>
     </td>
   </tr>
@@ -96,8 +137,22 @@ function alSalir() {
 .fila td { padding: 6px 8px; border-bottom: 1px solid var(--color-neutral-200); vertical-align: top; transition: background 200ms ease; }
 .fila--sel td { background: var(--color-primary-light); }
 .fila--inactiva { opacity: 0.55; }
-.c-cod { width: 96px; white-space: nowrap; }
-.c-cod code { font-weight: 600; font-size: var(--font-size-sm); }
+.fila--destino td { box-shadow: inset 0 2px 0 var(--color-primary); }
+.c-cod { width: 120px; }
+.cod-linea { display: flex; align-items: center; gap: 2px; }
+.asa { cursor: grab; color: var(--color-text-disabled); font-size: 14px; line-height: 1; padding: 4px 2px; user-select: none; }
+.asa:active { cursor: grabbing; }
+.cod {
+  width: 100%; min-width: 0; padding: 5px 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent;
+  font-family: var(--font-mono); font-size: var(--font-size-sm); font-weight: 600; text-transform: uppercase; color: var(--color-text-primary);
+  outline: none; transition: border-color 150ms ease, background 150ms ease;
+}
+.cod:hover { border-color: var(--color-neutral-300); }
+.cod:focus { border-color: var(--color-primary); background: var(--color-surface); }
+.marca--regla { background: var(--color-info-light); color: var(--color-info); text-transform: none; font-weight: 500; letter-spacing: 0; white-space: normal; }
+.ico--borrar { color: var(--color-text-disabled); }
+.ico--borrar:hover { color: var(--color-error); }
+.ico--borrar.armado { width: auto; padding: 0 6px; background: var(--color-error-light); color: var(--color-error); font-size: var(--font-size-xs); font-weight: 600; }
 .marca {
   display: block; margin-top: 4px; width: fit-content; padding: 1px 6px; border-radius: var(--radius-sm);
   font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;

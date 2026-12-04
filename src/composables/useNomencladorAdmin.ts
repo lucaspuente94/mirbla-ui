@@ -1,15 +1,40 @@
-import { ref, shallowRef } from 'vue'
-import { apiGetNomenclador } from '@/api/admin'
+import { computed, ref, shallowRef } from 'vue'
+import { apiArbolBorrador, apiEstadoPublicacion, apiGetNomenclador } from '@/api/admin'
 import { useCatalogoStore } from '@/stores/catalogo'
-import type { NomencladorAdmin } from '@/types'
+import type { Nomenclador } from '@/domain/nomenclador'
+import type { EstadoPublicacion, NomencladorAdmin, OpcionSistemaApi } from '@/types'
 
 const nomenclador = ref<NomencladorAdmin | null>(null)
+const arbol = ref<OpcionSistemaApi[]>([])
+const estado = ref<EstadoPublicacion | null>(null)
 const cargando = shallowRef(false)
 const error = shallowRef('')
+
+/** El borrador con la forma que usa el configurador, para simular una selección sin publicarlo. */
+const borrador = computed<Nomenclador>(() => {
+  const porId = new Map<string, OpcionSistemaApi>()
+  const indexar = (nodo: OpcionSistemaApi) => {
+    porId.set(nodo.id, nodo)
+    nodo.hijos?.forEach(indexar)
+  }
+  arbol.value.forEach(indexar)
+  return { posiciones: arbol.value, porId, reglas: nomenclador.value?.reglas ?? [] }
+})
 
 function mensajeDe(e: unknown): string {
   const respuesta = (e as { response?: { data?: { error?: string } } })?.response?.data
   return respuesta?.error ?? 'No se pudo guardar el cambio.'
+}
+
+async function recargar() {
+  const [planilla, opciones, publicacion] = await Promise.all([
+    apiGetNomenclador(),
+    apiArbolBorrador(),
+    apiEstadoPublicacion(),
+  ])
+  nomenclador.value = planilla.data
+  arbol.value = opciones.data
+  estado.value = publicacion.data
 }
 
 export function useNomencladorAdmin() {
@@ -18,7 +43,7 @@ export function useNomencladorAdmin() {
   async function cargar() {
     cargando.value = true
     try {
-      nomenclador.value = (await apiGetNomenclador()).data
+      await recargar()
     } catch (e) {
       error.value = mensajeDe(e)
     } finally {
@@ -32,7 +57,7 @@ export function useNomencladorAdmin() {
     try {
       await cambio()
       catalogoStore.invalidar()
-      nomenclador.value = (await apiGetNomenclador()).data
+      await recargar()
       return true
     } catch (e) {
       error.value = mensajeDe(e)
@@ -40,7 +65,10 @@ export function useNomencladorAdmin() {
     }
   }
 
-  return { nomenclador, cargando, error, cargar, guardar }
+  return { nomenclador, borrador, estado, cargando, error, cargar, guardar }
 }
 
 export const tienePendientes = (texto: string | null) => /XXX|\bxx\b/i.test(texto ?? '')
+
+/** Corta un texto en tramos para poder resaltar los "XXX" sin usar v-html. */
+export const tramosDe = (texto: string | null) => (texto ?? '').split(/(XXX|\bxx\b)/i)

@@ -6,19 +6,23 @@ import {
   apiActualizarSubcodigo,
   apiCrearCodigo,
   apiCrearListaSub,
+  apiCrearPosicion,
   apiCrearSubcodigo,
+  apiEliminarCodigo,
+  apiEliminarSubcodigo,
   apiReordenarCodigos,
   apiReordenarSubcodigos,
   type CodigoPayload,
 } from '@/api/admin'
-import { tienePendientes, useNomencladorAdmin } from '@/composables/useNomencladorAdmin'
+import { tienePendientes, tramosDe, useNomencladorAdmin } from '@/composables/useNomencladorAdmin'
 import FilaCodigo from '@/components/nomenclador/FilaCodigo.vue'
 import AltaCodigo from '@/components/nomenclador/AltaCodigo.vue'
+import BarraPublicacion from '@/components/nomenclador/BarraPublicacion.vue'
+import VistaPreviaOferta from '@/components/nomenclador/VistaPreviaOferta.vue'
 import ReglasNomenclador from '@/components/nomenclador/ReglasNomenclador.vue'
+import VersionesNomenclador from '@/components/nomenclador/VersionesNomenclador.vue'
 import HistorialNomenclador from '@/components/nomenclador/HistorialNomenclador.vue'
 import type { CodigoNomenclador, PosicionNomenclador } from '@/types'
-
-defineProps<{ embebida?: boolean }>()
 
 const { nomenclador, cargando, error, cargar, guardar } = useNomencladorAdmin()
 onMounted(cargar)
@@ -28,6 +32,10 @@ const vista = shallowRef<Vista>('planilla')
 const posicionId = shallowRef('P1')
 const codigoId = shallowRef<string | null>(null)
 const busqueda = ref('')
+const vistaPreviaAbierta = shallowRef(true)
+const nuevaPosicion = shallowRef<string | null>(null)
+const listaNueva = ref<{ codigoId: string; nombre: string } | null>(null)
+const arrastrado = shallowRef<{ tabla: 'codigos' | 'subcodigos'; indice: number } | null>(null)
 
 const posiciones = computed(() => nomenclador.value?.posiciones ?? [])
 const listas = computed(() => nomenclador.value?.listas ?? [])
@@ -47,7 +55,16 @@ const compartidaCon = computed(() =>
     : [],
 )
 
-const tramos = computed(() => (codigo.value?.descripcionComercial ?? '').split(/(XXX|\bxx\b)/i))
+/** Reglas que apuntan a una posición, código o sub-código, dichas en una línea. */
+function reglasDe(objetivo: string) {
+  return (nomenclador.value?.reglas ?? [])
+    .filter((r) => r.objetivo === objetivo)
+    .map((r) => {
+      const numero = posiciones.value.find((p) => p.id === r.posicionId)?.numero ?? r.posicionId
+      const que = r.codigos.length ? r.codigos.join(', ') : 'algo elegido'
+      return { texto: `${r.tipo === 'solo_si' ? 'solo con' : 'no con'} ${que} en la posición ${numero}`, nota: r.nota }
+    })
+}
 
 function abrir(v: Vista, id?: string) {
   vista.value = v
@@ -55,38 +72,56 @@ function abrir(v: Vista, id?: string) {
   codigoId.value = null
 }
 
-function editarPosicion(cambio: Partial<Pick<PosicionNomenclador, 'etiqueta' | 'seleccion'>>) {
-  const p = posicion.value!
-  const etiqueta = (cambio.etiqueta ?? p.etiqueta).trim()
-  if (!etiqueta || (etiqueta === p.etiqueta && (cambio.seleccion ?? p.seleccion) === p.seleccion)) return
-  guardar(() => apiActualizarPosicion(p.id, { etiqueta, seleccion: cambio.seleccion ?? p.seleccion, activo: p.activo }))
+function editarPosicion(cambio: Partial<Pick<PosicionNomenclador, 'etiqueta' | 'seleccion' | 'activo'>>) {
+  const actual = posicion.value!
+  const nueva = { etiqueta: actual.etiqueta, seleccion: actual.seleccion, activo: actual.activo, ...cambio }
+  nueva.etiqueta = nueva.etiqueta.trim()
+  const igual = nueva.etiqueta === actual.etiqueta && nueva.seleccion === actual.seleccion && nueva.activo === actual.activo
+  if (!nueva.etiqueta || igual) return
+  guardar(() => apiActualizarPosicion(actual.id, nueva))
 }
 
+async function crearPosicion() {
+  const etiqueta = nuevaPosicion.value?.trim()
+  if (!etiqueta) return
+  let creada = ''
+  const ok = await guardar(async () => {
+    creada = (await apiCrearPosicion({ etiqueta, seleccion: 'unica', activo: true })).data.id
+  })
+  if (!ok) return
+  nuevaPosicion.value = null
+  abrir('planilla', creada)
+}
+
+/** Si el guardado renombra el código, su id cambia: la selección lo sigue. */
 const guardarCodigo = (c: CodigoNomenclador) => (payload: CodigoPayload) =>
-  guardar(() => apiActualizarCodigo(c.id, { ...payload, listaSubId: c.listaSubId }))
+  guardar(async () => {
+    const { data } = await apiActualizarCodigo(c.id, { ...payload, listaSubId: c.listaSubId })
+    if (codigoId.value === c.id) codigoId.value = data.id
+  })
 
-function moverCodigo(indice: number, delta: -1 | 1) {
-  const ids = posicion.value!.codigos.map((c) => c.id)
-  ;[ids[indice], ids[indice + delta]] = [ids[indice + delta], ids[indice]]
-  guardar(() => apiReordenarCodigos(posicion.value!.id, ids))
+function soltarEn(tabla: 'codigos' | 'subcodigos', hasta: number) {
+  const origen = arrastrado.value
+  arrastrado.value = null
+  if (!origen || origen.tabla !== tabla || origen.indice === hasta) return
+  if (tabla === 'codigos') mover(posicion.value!.codigos.map((c) => c.id), origen.indice, hasta, (ids) => apiReordenarCodigos(posicion.value!.id, ids))
+  else mover(lista.value!.subcodigos.map((s) => s.id), origen.indice, hasta, (ids) => apiReordenarSubcodigos(lista.value!.id, ids))
 }
 
-function moverSubcodigo(indice: number, delta: -1 | 1) {
-  const ids = lista.value!.subcodigos.map((s) => s.id)
-  ;[ids[indice], ids[indice + delta]] = [ids[indice + delta], ids[indice]]
-  guardar(() => apiReordenarSubcodigos(lista.value!.id, ids))
+function mover<T>(ids: T[], desde: number, hasta: number, reordenar: (ids: T[]) => Promise<unknown>) {
+  ids.splice(hasta, 0, ...ids.splice(desde, 1))
+  guardar(() => reordenar(ids))
 }
 
-async function asignarLista(c: CodigoNomenclador, valor: string) {
-  let listaSubId: number | null = valor === '' ? null : Number(valor)
-  if (valor === 'nueva') {
-    const nombre = window.prompt('Nombre de la nueva lista de sub-códigos (ej. Tipo de cañería)')?.trim()
-    if (!nombre) return
-    let creada: number | null = null
-    if (!(await guardar(async () => { creada = (await apiCrearListaSub(nombre)).data.id }))) return
-    listaSubId = creada
-  }
-  await guardar(() =>
+const moverCodigo = (indice: number, delta: -1 | 1) =>
+  mover(posicion.value!.codigos.map((c) => c.id), indice, indice + delta, (ids) => apiReordenarCodigos(posicion.value!.id, ids))
+
+const moverSubcodigo = (indice: number, delta: -1 | 1) =>
+  mover(lista.value!.subcodigos.map((s) => s.id), indice, indice + delta, (ids) => apiReordenarSubcodigos(lista.value!.id, ids))
+
+function asignarLista(c: CodigoNomenclador, listaSubId: number | null) {
+  codigoId.value = c.id
+  return guardar(() =>
     apiActualizarCodigo(c.id, {
       descripcionCorta: c.descripcionCorta,
       descripcionComercial: c.descripcionComercial,
@@ -95,147 +130,195 @@ async function asignarLista(c: CodigoNomenclador, valor: string) {
       listaSubId,
     }),
   )
-  codigoId.value = c.id
+}
+
+function elegirLista(c: CodigoNomenclador, valor: string) {
+  if (valor === 'nueva') listaNueva.value = { codigoId: c.id, nombre: '' }
+  else asignarLista(c, valor === '' ? null : Number(valor))
+}
+
+async function crearLista(c: CodigoNomenclador) {
+  const nombre = listaNueva.value?.nombre.trim()
+  if (!nombre) return
+  let creada = 0
+  if (!(await guardar(async () => { creada = (await apiCrearListaSub(nombre)).data.id }))) return
+  listaNueva.value = null
+  await asignarLista(c, creada)
 }
 </script>
 
 <template>
-  <div class="nom" :class="{ 'nom--embebida': embebida }">
-    <aside class="riel">
-      <header v-if="!embebida" class="riel-cab">
-        <p class="step-eyebrow">BT.0001</p>
-        <h1>Nomenclador de sistemas</h1>
-      </header>
-      <input v-model="busqueda" class="field-input buscar" type="search" placeholder="Buscar código o texto…" aria-label="Buscar en el nomenclador" />
-      <nav class="posiciones" aria-label="Posiciones">
-        <button
-          v-for="p in posiciones"
-          :key="p.id"
-          class="pos"
-          :class="{ activa: vista === 'planilla' && posicionId === p.id, apagada: busqueda.trim() && !aciertos(p) }"
-          @click="abrir('planilla', p.id)"
-        >
-          <span class="pos-num">{{ p.numero }}</span>
-          <span class="pos-nombre">{{ p.etiqueta }}</span>
-          <span class="pos-cuenta">{{ aciertos(p) }}</span>
-        </button>
-      </nav>
-      <nav class="extras">
-        <button class="pos" :class="{ activa: vista === 'reglas' }" @click="abrir('reglas')">
-          <span class="pos-nombre">Reglas entre posiciones</span>
-          <span class="pos-cuenta">{{ nomenclador?.reglas.length ?? 0 }}</span>
-        </button>
-        <button class="pos" :class="{ activa: vista === 'historial' }" @click="abrir('historial')">
-          <span class="pos-nombre">Historial de cambios</span>
-        </button>
-      </nav>
-    </aside>
+  <div class="nom" :class="{ 'nom--con-vista': vistaPreviaAbierta && vista === 'planilla' }">
+    <BarraPublicacion :vista-abierta="vistaPreviaAbierta" @alternar-vista="vistaPreviaAbierta = !vistaPreviaAbierta" />
 
-    <main class="hoja">
-      <Transition name="aviso">
-        <p v-if="error" class="aviso" role="alert">{{ error }}</p>
-      </Transition>
-      <p v-if="cargando && !nomenclador" class="cargando">Cargando nomenclador…</p>
+    <div class="cuerpo">
+      <aside class="riel">
+        <input v-model="busqueda" class="field-input buscar" type="search" placeholder="Buscar código o texto…" aria-label="Buscar en el nomenclador" />
+        <nav class="posiciones" aria-label="Posiciones">
+          <button
+            v-for="p in posiciones"
+            :key="p.id"
+            class="pos"
+            :class="{ activa: vista === 'planilla' && posicionId === p.id, apagada: (busqueda.trim() && !aciertos(p)) || !p.activo }"
+            :title="p.etiqueta"
+            @click="abrir('planilla', p.id)"
+          >
+            <span class="pos-num">{{ p.numero }}</span>
+            <span class="pos-nombre">{{ p.etiqueta }}</span>
+            <span class="pos-cuenta">{{ aciertos(p) }}</span>
+          </button>
+          <form v-if="nuevaPosicion !== null" class="pos-nueva" @submit.prevent="crearPosicion">
+            <input v-model="nuevaPosicion" class="field-input" maxlength="200" placeholder="Nombre de la posición" aria-label="Nombre de la nueva posición" @keydown.esc="nuevaPosicion = null" />
+            <button class="btn btn--primary" :disabled="!nuevaPosicion.trim()">Crear</button>
+          </form>
+          <button v-else class="pos pos--alta" @click="nuevaPosicion = ''">
+            <span class="pos-num">+</span><span class="pos-nombre">Nueva posición</span>
+          </button>
+        </nav>
+        <nav class="extras">
+          <button class="pos" :class="{ activa: vista === 'reglas' }" title="Reglas entre posiciones" @click="abrir('reglas')">
+            <span class="pos-num">⇄</span>
+            <span class="pos-nombre">Reglas entre posiciones</span>
+            <span class="pos-cuenta">{{ nomenclador?.reglas.length ?? 0 }}</span>
+          </button>
+          <button class="pos" :class="{ activa: vista === 'historial' }" title="Versiones e historial" @click="abrir('historial')">
+            <span class="pos-num">↺</span>
+            <span class="pos-nombre">Versiones e historial</span>
+          </button>
+        </nav>
+      </aside>
 
-      <Transition name="vista" mode="out-in">
-        <ReglasNomenclador v-if="vista === 'reglas'" />
-        <HistorialNomenclador v-else-if="vista === 'historial'" />
+      <main class="hoja">
+        <Transition name="aviso">
+          <p v-if="error" class="aviso" role="alert">{{ error }}</p>
+        </Transition>
+        <p v-if="cargando && !nomenclador" class="cargando">Cargando nomenclador…</p>
 
-        <section v-else-if="posicion" :key="posicion.id" class="planilla">
-          <header class="pl-cab">
-            <span class="pl-num">{{ posicion.numero }}</span>
-            <input
-              class="pl-titulo"
-              :value="posicion.etiqueta"
-              aria-label="Nombre de la posición"
-              @change="editarPosicion({ etiqueta: ($event.target as HTMLInputElement).value })"
-            />
-            <div class="segmento" role="group" aria-label="Tipo de selección">
-              <button :class="{ activo: posicion.seleccion === 'unica' }" :aria-pressed="posicion.seleccion === 'unica'" @click="editarPosicion({ seleccion: 'unica' })">Una opción</button>
-              <button :class="{ activo: posicion.seleccion === 'multiple' }" :aria-pressed="posicion.seleccion === 'multiple'" @click="editarPosicion({ seleccion: 'multiple' })">Varias</button>
-            </div>
-          </header>
-
-          <div class="tabla-wrap">
-            <table class="tabla">
-              <thead>
-                <tr><th>Código</th><th>Descripción corta</th><th>Descripción comercial (texto de la oferta)</th><th>Valor</th><th>Sub-códigos</th></tr>
-              </thead>
-              <tbody>
-                <FilaCodigo
-                  v-for="(c, i) in codigosVisibles"
-                  :key="c.id"
-                  :fila="c"
-                  :primera="i === 0 || !!busqueda.trim()"
-                  :ultima="i === codigosVisibles.length - 1 || !!busqueda.trim()"
-                  :seleccionada="codigoId === c.id"
-                  :guardar="guardarCodigo(c)"
-                  @foco="codigoId = c.id"
-                  @mover="moverCodigo(i, $event)"
-                >
-                  <select class="sel-lista" :value="c.listaSubId ?? ''" aria-label="Lista de sub-códigos" @change="asignarLista(c, ($event.target as HTMLSelectElement).value)">
-                    <option value="">Sin sub-códigos</option>
-                    <option v-for="l in listas" :key="l.id" :value="l.id">{{ l.nombre }}</option>
-                    <option value="nueva">Nueva lista…</option>
-                  </select>
-                </FilaCodigo>
-                <tr v-if="!codigosVisibles.length">
-                  <td colspan="5" class="vacio">{{ busqueda.trim() ? 'Ningún código de esta posición coincide con la búsqueda.' : 'Esta posición no tiene códigos (el modelo de bomba se elige del catálogo).' }}</td>
-                </tr>
-              </tbody>
-            </table>
-            <AltaCodigo etiqueta="código" :crear="(payload) => guardar(() => apiCrearCodigo(posicion!.id, payload))" />
+        <Transition name="vista" mode="out-in">
+          <ReglasNomenclador v-if="vista === 'reglas'" />
+          <div v-else-if="vista === 'historial'">
+            <VersionesNomenclador />
+            <HistorialNomenclador />
           </div>
 
-          <Transition name="panel">
-            <section v-if="codigo" :key="codigo.id" class="detalle">
-              <article class="vista-previa">
-                <h3>Así sale en la oferta · <code>{{ codigo.codigo }}</code></h3>
-                <p v-if="codigo.descripcionComercial" class="texto">
-                  <template v-for="(t, i) in tramos" :key="i"><mark v-if="tienePendientes(t)">{{ t }}</mark><template v-else>{{ t }}</template></template>
-                </p>
-                <p v-else class="texto texto--vacio">Sin descripción comercial: este código no agrega texto a la oferta.</p>
-              </article>
+          <section v-else-if="posicion" :key="posicion.id" class="planilla">
+            <header class="pl-cab">
+              <span class="pl-num">{{ posicion.numero }}</span>
+              <input
+                class="pl-titulo"
+                :value="posicion.etiqueta"
+                aria-label="Nombre de la posición"
+                @change="editarPosicion({ etiqueta: ($event.target as HTMLInputElement).value })"
+              />
+              <div class="segmento" role="group" aria-label="Cuántos códigos se pueden elegir">
+                <button :class="{ activo: posicion.seleccion === 'unica' }" :aria-pressed="posicion.seleccion === 'unica'" @click="editarPosicion({ seleccion: 'unica' })">Se elige uno</button>
+                <button :class="{ activo: posicion.seleccion === 'multiple' }" :aria-pressed="posicion.seleccion === 'multiple'" @click="editarPosicion({ seleccion: 'multiple' })">Se eligen varios</button>
+              </div>
+              <label class="switch" :title="posicion.activo ? 'Activa: se ofrece al cotizar' : 'Inactiva: no aparece al cotizar'">
+                <input type="checkbox" :checked="posicion.activo" @change="editarPosicion({ activo: !posicion.activo })" />
+                <span class="track"><span class="thumb"></span></span>
+              </label>
+            </header>
+            <p v-for="r in reglasDe(posicion.id)" :key="r.texto" class="regla-pos">
+              Regla de la posición: <b>{{ r.texto }}</b><template v-if="r.nota"> · {{ r.nota }}</template>
+            </p>
 
-              <article v-if="lista" class="sublista">
-                <header>
-                  <h3>Sub-códigos · {{ lista.nombre }}</h3>
-                  <p v-if="compartidaCon.length > 1" class="compartida">
-                    Lista compartida por <b>{{ compartidaCon.join(', ') }}</b>: lo que cambies acá vale para todos.
+            <div class="tabla-wrap">
+              <table class="tabla">
+                <thead>
+                  <tr><th>Código</th><th>Descripción corta</th><th>Texto que sale en la oferta</th><th>Valor</th><th>Sub-códigos</th></tr>
+                </thead>
+                <tbody>
+                  <FilaCodigo
+                    v-for="(c, i) in codigosVisibles"
+                    :key="c.id"
+                    :fila="c"
+                    :primera="i === 0 || !!busqueda.trim()"
+                    :ultima="i === codigosVisibles.length - 1 || !!busqueda.trim()"
+                    :seleccionada="codigoId === c.id"
+                    :reglas="reglasDe(c.id)"
+                    :guardar="guardarCodigo(c)"
+                    :eliminar="() => guardar(() => apiEliminarCodigo(c.id))"
+                    @foco="codigoId = c.id"
+                    @mover="moverCodigo(i, $event)"
+                    @arrastre="arrastrado = { tabla: 'codigos', indice: i }"
+                    @soltar="soltarEn('codigos', i)"
+                  >
+                    <form v-if="listaNueva?.codigoId === c.id" class="lista-nueva" @submit.prevent="crearLista(c)">
+                      <input v-model="listaNueva.nombre" class="field-input" maxlength="100" placeholder="Nombre de la lista" aria-label="Nombre de la nueva lista" @keydown.esc="listaNueva = null" />
+                      <button class="btn btn--primary" :disabled="!listaNueva.nombre.trim()">Crear</button>
+                    </form>
+                    <select v-else class="sel-lista" :value="c.listaSubId ?? ''" aria-label="Lista de sub-códigos" @change="elegirLista(c, ($event.target as HTMLSelectElement).value)">
+                      <option value="">Sin sub-códigos</option>
+                      <option v-for="l in listas" :key="l.id" :value="l.id">{{ l.nombre }}</option>
+                      <option value="nueva">Nueva lista…</option>
+                    </select>
+                  </FilaCodigo>
+                  <tr v-if="!codigosVisibles.length">
+                    <td colspan="5" class="vacio">{{ busqueda.trim() ? 'Ningún código de esta posición coincide con la búsqueda.' : posicion.nombreClave === 'modeloBomba' ? 'El modelo de bomba se elige del catálogo de bombas, no de esta lista.' : 'Esta posición todavía no tiene códigos.' }}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <AltaCodigo etiqueta="código" :crear="(payload) => guardar(() => apiCrearCodigo(posicion!.id, payload))" />
+            </div>
+
+            <Transition name="panel">
+              <section v-if="codigo && (lista || !vistaPreviaAbierta)" :key="codigo.id" class="detalle">
+                <article v-if="!vistaPreviaAbierta" class="vista-previa">
+                  <h3>Texto de <code>{{ codigo.codigo }}</code> en la oferta</h3>
+                  <p v-if="codigo.descripcionComercial" class="texto">
+                    <template v-for="(t, i) in tramosDe(codigo.descripcionComercial)" :key="i"><mark v-if="tienePendientes(t)">{{ t }}</mark><template v-else>{{ t }}</template></template>
                   </p>
-                </header>
-                <table class="tabla">
-                  <tbody>
-                    <FilaCodigo
-                      v-for="(s, i) in lista.subcodigos"
-                      :key="s.id"
-                      :fila="s"
-                      :primera="i === 0"
-                      :ultima="i === lista.subcodigos.length - 1"
-                      :seleccionada="false"
-                      :guardar="(payload) => guardar(() => apiActualizarSubcodigo(s.id, payload))"
-                      @mover="moverSubcodigo(i, $event)"
-                    />
-                  </tbody>
-                </table>
-                <AltaCodigo etiqueta="sub-código" :crear="(payload) => guardar(() => apiCrearSubcodigo(lista!.id, payload))" />
-              </article>
-            </section>
-          </Transition>
-        </section>
+                  <p v-else class="texto texto--vacio">Sin texto: este código no agrega nada a la oferta.</p>
+                </article>
+
+                <article v-if="lista" class="sublista">
+                  <header>
+                    <h3>Sub-códigos de <code>{{ codigo.codigo }}</code> · {{ lista.nombre }}</h3>
+                    <p v-if="compartidaCon.length > 1" class="compartida">
+                      Lista compartida por <b>{{ compartidaCon.join(', ') }}</b>: lo que cambies acá vale para todos.
+                    </p>
+                  </header>
+                  <table class="tabla">
+                    <tbody>
+                      <FilaCodigo
+                        v-for="(s, i) in lista.subcodigos"
+                        :key="s.id"
+                        :fila="s"
+                        :primera="i === 0"
+                        :ultima="i === lista.subcodigos.length - 1"
+                        :seleccionada="false"
+                        :reglas="reglasDe(`${codigo.id}.${s.codigo.replace(/ /g, '_')}`)"
+                        :guardar="(payload) => guardar(() => apiActualizarSubcodigo(s.id, payload))"
+                        :eliminar="() => guardar(() => apiEliminarSubcodigo(s.id))"
+                        @mover="moverSubcodigo(i, $event)"
+                        @arrastre="arrastrado = { tabla: 'subcodigos', indice: i }"
+                        @soltar="soltarEn('subcodigos', i)"
+                      />
+                    </tbody>
+                  </table>
+                  <AltaCodigo etiqueta="sub-código" :crear="(payload) => guardar(() => apiCrearSubcodigo(lista!.id, payload))" />
+                </article>
+              </section>
+            </Transition>
+          </section>
+        </Transition>
+      </main>
+
+      <Transition name="cajon">
+        <VistaPreviaOferta v-if="vistaPreviaAbierta && vista === 'planilla' && nomenclador" class="lateral" :posicion-id="posicionId" :foco="codigoId" />
       </Transition>
-    </main>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.nom { display: flex; height: 100%; min-height: 0; }
+.nom { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cuerpo { flex: 1; min-height: 0; display: flex; }
 .riel {
-  width: 280px; flex-shrink: 0; display: flex; flex-direction: column; gap: var(--space-3);
-  padding: var(--space-5) var(--space-3); background: var(--color-surface); border-right: 1px solid var(--color-neutral-200); overflow-y: auto;
+  width: 264px; flex-shrink: 0; display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-4) var(--space-3); background: var(--color-surface); border-right: 1px solid var(--color-neutral-200); overflow-y: auto;
 }
-.riel-cab { padding: 0 var(--space-2); }
-.riel-cab h1 { font-size: 17px; line-height: 1.25; }
 .buscar { width: 100%; }
 .posiciones, .extras { display: flex; flex-direction: column; gap: 1px; }
 .extras { margin-top: auto; padding-top: var(--space-3); border-top: 1px solid var(--color-neutral-200); }
@@ -247,16 +330,27 @@ async function asignarLista(c: CodigoNomenclador, valor: string) {
 .pos:hover { background: var(--color-neutral-100); color: var(--color-text-primary); }
 .pos:active { transform: scale(0.98); }
 .pos.activa { background: var(--color-primary); color: #fff; }
-.pos.apagada { opacity: 0.35; }
-.pos-num { width: 20px; font-family: var(--font-mono); font-size: var(--font-size-xs); text-align: right; opacity: 0.7; }
+.pos.apagada { opacity: 0.4; }
+.pos--alta { color: var(--color-text-disabled); }
+.pos-num { width: 20px; flex-shrink: 0; font-family: var(--font-mono); font-size: var(--font-size-xs); text-align: right; opacity: 0.7; }
 .pos-nombre { flex: 1; min-width: 0; }
 .pos-cuenta { font-family: var(--font-mono); font-size: var(--font-size-xs); opacity: 0.7; }
+.pos-nueva, .lista-nueva { display: flex; gap: 4px; padding: 4px 0; }
+.pos-nueva .field-input, .lista-nueva .field-input { flex: 1; min-width: 0; padding: 5px 8px; font-size: var(--font-size-sm); }
+.pos-nueva .btn, .lista-nueva .btn { padding: 5px 10px; font-size: var(--font-size-xs); }
 
-.hoja { flex: 1; min-width: 0; overflow-y: auto; }
+/* Con la oferta abierta el riel se angosta a los números para dejarle lugar a la planilla. */
+.nom--con-vista .riel { width: 60px; padding-inline: 8px; }
+.nom--con-vista .buscar, .nom--con-vista .pos-nombre, .nom--con-vista .pos-cuenta, .nom--con-vista .pos-nueva { display: none; }
+.nom--con-vista .pos { justify-content: center; }
+.nom--con-vista .pos-num { width: auto; opacity: 1; font-size: var(--font-size-sm); }
+.lateral { width: 380px; flex-shrink: 0; }
+
+.hoja { flex: 1; min-width: 0; overflow: auto; }
 .aviso { margin: var(--space-4) var(--space-6) 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--color-error-light); color: var(--color-error); font-size: var(--font-size-sm); }
 .cargando { padding: var(--space-6); color: var(--color-text-secondary); }
-.planilla { padding: var(--space-6); }
-.pl-cab { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); }
+.planilla { padding: var(--space-6); min-width: 760px; }
+.pl-cab { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
 .pl-num { font-family: var(--font-mono); font-size: 22px; font-weight: 600; color: var(--color-accent); }
 .pl-titulo {
   flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-md);
@@ -272,6 +366,7 @@ async function asignarLista(c: CodigoNomenclador, valor: string) {
 }
 .segmento button:active { transform: scale(0.97); }
 .segmento button.activo { background: var(--color-surface); color: var(--color-text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
+.regla-pos { margin-bottom: var(--space-3); padding: 6px 10px; border-radius: var(--radius-md); background: var(--color-info-light); color: var(--color-info); font-size: var(--font-size-sm); }
 
 .tabla-wrap { background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-lg); overflow: hidden; }
 .tabla { width: 100%; border-collapse: collapse; table-layout: fixed; }
@@ -279,17 +374,17 @@ async function asignarLista(c: CodigoNomenclador, valor: string) {
   padding: 8px; text-align: left; font-size: var(--font-size-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--color-text-secondary); background: var(--color-surface-2); border-bottom: 1px solid var(--color-neutral-300);
 }
-.tabla th:nth-child(1) { width: 96px; }
-.tabla th:nth-child(2) { width: 26%; }
-.tabla th:nth-child(4) { width: 78px; }
-.tabla th:nth-child(5) { width: 190px; }
+.tabla th:nth-child(1) { width: 120px; }
+.tabla th:nth-child(2) { width: 24%; }
+.tabla th:nth-child(4) { width: 70px; }
+.tabla th:nth-child(5) { width: 200px; }
 .vacio { padding: var(--space-6); text-align: center; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .sel-lista {
   width: 100%; margin-bottom: 4px; padding: 4px 6px; border: 1px solid var(--color-neutral-300); border-radius: var(--radius-sm);
   background: var(--color-surface); font-size: var(--font-size-xs); color: var(--color-text-primary);
 }
 
-.detalle { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-4); margin-top: var(--space-4); align-items: start; }
+.detalle { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
 .vista-previa, .sublista { background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-lg); overflow: hidden; }
 .vista-previa { padding: var(--space-4); }
 .detalle h3 { font-size: var(--font-size-sm); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--color-text-secondary); }
@@ -311,25 +406,13 @@ async function asignarLista(c: CodigoNomenclador, valor: string) {
 .aviso-leave-active { transition: opacity 120ms ease; }
 .aviso-enter-from { opacity: 0; transform: translateY(-4px); }
 .aviso-leave-to { opacity: 0; }
+.cajon-enter-active { transition: transform 500ms var(--ease-drawer), opacity 300ms ease; }
+.cajon-leave-active { transition: transform 260ms var(--ease-drawer), opacity 200ms ease; }
+.cajon-enter-from, .cajon-leave-to { transform: translateX(100%); opacity: 0; }
 
-.nom--embebida { flex-direction: column; height: auto; }
-.nom--embebida .riel {
-  width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 0 0 var(--space-3);
-  background: none; border-right: 0; border-bottom: 1px solid var(--color-neutral-200); overflow: visible;
-}
-.nom--embebida .buscar { width: 240px; }
-.nom--embebida .posiciones, .nom--embebida .extras { flex-direction: row; flex-wrap: wrap; gap: 4px; }
-.nom--embebida .extras { margin: 0 0 0 auto; padding: 0; border: 0; }
-.nom--embebida .pos { width: auto; }
-.nom--embebida .pos-num { width: auto; }
-.nom--embebida .hoja { overflow: visible; }
-.nom--embebida .planilla { padding: var(--space-4) 0 0; }
-.nom--embebida .detalle { grid-template-columns: 1fr; }
-
-@media (max-width: 1180px) { .detalle { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) {
-  .vista-enter-active, .vista-leave-active, .panel-enter-active, .panel-leave-active,
+  .vista-enter-active, .vista-leave-active, .panel-enter-active, .panel-leave-active, .cajon-enter-active, .cajon-leave-active,
   .aviso-enter-active, .aviso-leave-active, .pos, .segmento button { transition: none; }
-  .vista-enter-from, .panel-enter-from, .aviso-enter-from { transform: none; }
+  .vista-enter-from, .panel-enter-from, .aviso-enter-from, .cajon-enter-from, .cajon-leave-to { transform: none; }
 }
 </style>

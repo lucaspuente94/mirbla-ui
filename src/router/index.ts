@@ -58,7 +58,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'catalogo',
         name: 'admin-catalogo',
-        component: () => import('@/views/gestor/GestorCatalogoView.vue'),
+        component: () => import('@/views/gestor/CatalogoAdminView.vue'),
       },
       {
         path: 'usuarios',
@@ -80,21 +80,9 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-auditoria',
         component: () => import('@/views/admin/AdminAuditoriaView.vue'),
       },
-      {
-        path: 'bloques',
-        name: 'admin-bloques',
-        component: () => import('@/views/gestor/GestorBloquesView.vue'),
-      },
-      {
-        path: 'ejes',
-        name: 'admin-ejes',
-        component: () => import('@/views/gestor/GestorEjesView.vue'),
-      },
-      {
-        path: 'nomenclador',
-        name: 'admin-nomenclador',
-        component: () => import('@/views/gestor/GestorNomencladorView.vue'),
-      },
+      { path: 'bloques', redirect: { path: '/admin/catalogo', query: { seccion: 'textos' } } },
+      { path: 'ejes', redirect: { path: '/admin/catalogo', query: { seccion: 'opciones' } } },
+      { path: 'nomenclador', redirect: { path: '/admin/catalogo', query: { seccion: 'sistemas' } } },
     ],
   },
   // ── GESTOR ───────────────────────────────────────────────
@@ -107,23 +95,11 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'catalogo',
         name: 'gestor-catalogo',
-        component: () => import('@/views/gestor/GestorCatalogoView.vue'),
+        component: () => import('@/views/gestor/CatalogoAdminView.vue'),
       },
-      {
-        path: 'bloques',
-        name: 'gestor-bloques',
-        component: () => import('@/views/gestor/GestorBloquesView.vue'),
-      },
-      {
-        path: 'ejes',
-        name: 'gestor-ejes',
-        component: () => import('@/views/gestor/GestorEjesView.vue'),
-      },
-      {
-        path: 'nomenclador',
-        name: 'gestor-nomenclador',
-        component: () => import('@/views/gestor/GestorNomencladorView.vue'),
-      },
+      { path: 'bloques', redirect: { path: '/gestor/catalogo', query: { seccion: 'textos' } } },
+      { path: 'ejes', redirect: { path: '/gestor/catalogo', query: { seccion: 'opciones' } } },
+      { path: 'nomenclador', redirect: { path: '/gestor/catalogo', query: { seccion: 'sistemas' } } },
     ],
   },
   // ── Catch-all ────────────────────────────────────────────

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, shallowRef, watch, nextTick } from 'vue'
 import { useCatalogoStore } from '@/stores/catalogo'
-import PlanillaNomenclador from '@/components/nomenclador/PlanillaNomenclador.vue'
 import type { NodoCatalogoApiDto } from '@/types'
 import {
   apiCrearTipo, apiActualizarTipo,
@@ -1102,14 +1101,14 @@ function confirmarEliminar() {
 
         <div v-if="activaPlantilla.usaNomenclador" class="detail-card">
           <h3 class="detail-section-title">Nomenclador de sistemas (BT.0001)</h3>
-          <p class="field-label" style="margin-bottom:var(--space-3)">Las opciones de esta plantilla salen del nomenclador: posiciones, códigos, sub-códigos y el texto que cada uno agrega a la oferta.</p>
-          <PlanillaNomenclador embebida />
+          <p class="field-label" style="margin-bottom:var(--space-3)">Las opciones de esta plantilla (tipo de sistema, módulo, tanque, accesorios…) y el texto que cada una agrega a la oferta salen del nomenclador, que es el mismo para todas las plantillas que lo usan.</p>
+          <RouterLink class="btn btn--ghost btn--sm" :to="{ query: { seccion: 'sistemas' } }">Editar en Sistemas</RouterLink>
         </div>
 
         <!-- Ejes de variación con textos comerciales expandidos -->
         <div class="detail-card">
           <div class="card-head">
-            <h3 class="detail-section-title">Ejes de variación ({{ ejesEnPlantillaDetalle.length }})</h3>
+            <h3 class="detail-section-title">Otras opciones ({{ ejesEnPlantillaDetalle.length }})</h3>
             <button class="btn btn--ghost btn--sm" @click="showNuevoEje = !showNuevoEje">+ Agregar eje</button>
           </div>
           <Transition name="slide">

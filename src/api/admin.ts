@@ -8,6 +8,12 @@ import type {
   Paginated,
   Rol,
   NomencladorAdmin,
+  PosicionNomenclador,
+  OpcionSistemaApi,
+  EstadoPublicacion,
+  PublicacionNomenclador,
+  VistaPreviaNomenclador,
+  ImportacionNomenclador,
   CodigoNomenclador,
   SubcodigoNomenclador,
   ListaSubNomenclador,
@@ -288,4 +294,54 @@ export function apiEliminarRegla(id: number) {
 
 export function apiHistorialNomenclador(page = 0) {
   return http.get<Paginated<CambioNomenclador>>(`${NOM}/historial`, { params: { page, size: 30 } })
+}
+
+export function apiCrearPosicion(payload: { etiqueta: string; seleccion: string; activo: boolean }) {
+  return http.post<PosicionNomenclador>(`${NOM}/posiciones`, payload)
+}
+
+export function apiEliminarCodigo(id: string) {
+  return http.delete(`${NOM}/codigos/${encodeURIComponent(id)}`)
+}
+
+export function apiEliminarSubcodigo(id: number) {
+  return http.delete(`${NOM}/subcodigos/${id}`)
+}
+
+export function apiArbolBorrador() {
+  return http.get<OpcionSistemaApi[]>(`${NOM}/arbol`)
+}
+
+export function apiVistaPreviaNomenclador(opciones: Record<string, string>) {
+  return http.post<VistaPreviaNomenclador>(`${NOM}/vista-previa`, opciones)
+}
+
+export function apiEstadoPublicacion() {
+  return http.get<EstadoPublicacion>(`${NOM}/publicacion`)
+}
+
+export function apiPublicaciones() {
+  return http.get<PublicacionNomenclador[]>(`${NOM}/publicaciones`)
+}
+
+export function apiPublicarNomenclador(nota: string) {
+  return http.post(`${NOM}/publicar`, { nota })
+}
+
+export function apiDescartarBorrador() {
+  return http.post(`${NOM}/descartar`)
+}
+
+export function apiRestaurarPublicacion(id: number) {
+  return http.post(`${NOM}/publicaciones/${id}/restaurar`)
+}
+
+export function apiExportarNomenclador() {
+  return http.get<Blob>(`${NOM}/exportar`, { responseType: 'blob' })
+}
+
+export function apiImportarNomenclador(archivo: File) {
+  const cuerpo = new FormData()
+  cuerpo.append('archivo', archivo)
+  return http.post<ImportacionNomenclador>(`${NOM}/importar`, cuerpo)
 }

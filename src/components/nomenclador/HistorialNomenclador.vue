@@ -15,7 +15,10 @@ async function cargar(p: number) {
 }
 onMounted(() => cargar(0))
 
-const ACCION: Record<string, string> = { alta: 'Alta', edicion: 'Edición', baja: 'Baja', reorden: 'Reorden' }
+const ACCION: Record<string, string> = {
+  alta: 'Alta', edicion: 'Edición', baja: 'Baja', reorden: 'Reorden',
+  publicacion: 'Publicación', restauracion: 'Vuelta a una versión',
+}
 const fecha = (iso: string) => new Date(iso).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
 
 /** Campos que cambiaron entre el antes y el después, en una línea legible. */
