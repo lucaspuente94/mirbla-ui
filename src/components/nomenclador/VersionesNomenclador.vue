@@ -53,7 +53,7 @@ header p { margin-top: 4px; color: var(--color-text-secondary); font-size: var(-
 ul { margin-top: var(--space-4); background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-lg); max-height: 260px; overflow-y: auto; }
 li { display: flex; align-items: center; gap: var(--space-3); padding: 8px 12px; font-size: var(--font-size-sm); }
 li + li { border-top: 1px solid var(--color-neutral-200); }
-.cuando { width: 120px; font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.cuando { width: 150px; flex-shrink: 0; white-space: nowrap; font-family: var(--font-mono); font-size: var(--font-size-xs); }
 .quien { width: 200px; overflow: hidden; text-overflow: ellipsis; color: var(--color-text-secondary); }
 .nota { flex: 1; min-width: 0; }
 .vigente { padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-success-light); color: var(--color-success); font-size: var(--font-size-xs); font-weight: 600; }

@@ -150,7 +150,7 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
 <template>
   <div class="gestor-section">
     <div class="section-header">
-      <h1 class="section-title">Bloques de texto</h1>
+      <h1 class="section-title">Textos de la oferta</h1>
     </div>
 
     <div v-if="loading" class="state-msg">Cargando...</div>

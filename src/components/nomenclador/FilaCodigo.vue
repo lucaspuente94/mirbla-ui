@@ -149,7 +149,7 @@ function pedirBorrado() {
 }
 .cod:hover { border-color: var(--color-neutral-300); }
 .cod:focus { border-color: var(--color-primary); background: var(--color-surface); }
-.marca--regla { background: var(--color-info-light); color: var(--color-info); text-transform: none; font-weight: 500; letter-spacing: 0; white-space: normal; }
+.marca.marca--regla { background: var(--color-info-light); color: var(--color-info); text-transform: none; font-weight: 500; letter-spacing: 0; white-space: normal; }
 .ico--borrar { color: var(--color-text-disabled); }
 .ico--borrar:hover { color: var(--color-error); }
 .ico--borrar.armado { width: auto; padding: 0 6px; background: var(--color-error-light); color: var(--color-error); font-size: var(--font-size-xs); font-weight: 600; }
@@ -178,7 +178,7 @@ textarea:focus, input[type='number']:focus { border-color: var(--color-primary);
 .ico:hover:not(:disabled) { background: var(--color-neutral-200); }
 .ico:active:not(:disabled) { transform: scale(0.94); }
 .ico:disabled { opacity: 0.25; cursor: default; }
-.tick, .sin-guardar { font-size: var(--font-size-xs); margin-right: auto; }
+.tick, .sin-guardar { font-size: var(--font-size-xs); margin-right: auto; white-space: nowrap; }
 .tick { color: var(--color-success); font-weight: 600; }
 .sin-guardar { color: var(--color-warning); }
 .tick-enter-active { transition: opacity 200ms var(--ease-enter), transform 200ms var(--ease-enter); }

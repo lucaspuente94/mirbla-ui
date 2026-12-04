@@ -104,7 +104,7 @@ async function agregarValor() {
 <template>
   <div class="gestor-section">
     <div class="section-header">
-      <h1 class="section-title">Ejes de variación</h1>
+      <h1 class="section-title">Otras opciones</h1>
     </div>
 
     <div v-if="loading" class="state-msg">Cargando...</div>

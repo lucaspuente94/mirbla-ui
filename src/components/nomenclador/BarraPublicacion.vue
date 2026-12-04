@@ -41,6 +41,7 @@ async function descartar() {
     return
   }
   descarteArmado.value = false
+  publicando.value = false
   if (await guardar(() => apiDescartarBorrador())) avisar('Se descartaron los cambios sin publicar.')
 }
 
