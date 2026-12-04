@@ -12,6 +12,7 @@ import {
   apiDuplicarCotizacion,
   apiNuevaRevision,
 } from '@/api/cotizaciones'
+import { formatFecha } from '@/domain/unidades.js'
 import type { CotizacionDetalle } from '@/types'
 
 const router = useRouter()
@@ -190,7 +191,7 @@ async function nuevaRevision() {
                 <div class="info-row" v-if="cot.nombreProyecto"><dt>Proyecto</dt><dd>{{ cot.nombreProyecto }}</dd></div>
                 <div class="info-row" v-if="cot.prNumero"><dt>N° P.R.</dt><dd>{{ cot.prNumero }}</dd></div>
                 <div class="info-row" v-if="cot.revision"><dt>Revisión</dt><dd>{{ cot.revision }}</dd></div>
-                <div class="info-row"><dt>Fecha</dt><dd>{{ cot.fecha }}</dd></div>
+                <div class="info-row"><dt>Fecha</dt><dd>{{ formatFecha(cot.fecha) }}</dd></div>
                 <div class="info-row" v-if="cot.ciudad"><dt>Ciudad</dt><dd>{{ cot.ciudad }}</dd></div>
                 <div class="info-row" v-if="cot.contacto"><dt>Atte.</dt><dd>{{ cot.contacto }}</dd></div>
                 <div class="info-row"><dt>Propuesta</dt><dd>{{ cot.tipoPropuesta === 'firme' ? 'Firme' : 'Budget' }}</dd></div>

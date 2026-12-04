@@ -8,6 +8,7 @@ import { generatePdf } from '@/composables/usePdfGenerator.js'
 import { COTIZACIONES } from '@/data/cotizaciones.js'
 import { presetComoForm } from '@/data/presets.js'
 import { construirCotizacionDesdeForm } from '@/domain/cotizacion.js'
+import { formatFecha } from '@/domain/unidades.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -76,7 +77,7 @@ async function descargarPDF() {
               </div>
               <div class="info-row">
                 <dt>Fecha</dt>
-                <dd>{{ cot.fecha }}</dd>
+                <dd>{{ formatFecha(cot.fecha) }}</dd>
               </div>
             </dl>
           </section>
@@ -109,7 +110,7 @@ async function descargarPDF() {
               <div class="gen-avatar">{{ cot.generadoPor.split(' ').map(w => w[0]).join('') }}</div>
               <div class="gen-info">
                 <span class="gen-name">{{ cot.generadoPor }}</span>
-                <span class="gen-time">{{ cot.fecha }} · {{ cot.hora }} hs</span>
+                <span class="gen-time">{{ formatFecha(cot.fecha) }} · {{ cot.hora }} hs</span>
               </div>
             </div>
           </section>

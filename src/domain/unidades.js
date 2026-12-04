@@ -36,6 +36,16 @@ export function moneda(valor, codigo = 'USD') {
   return `${codigo} ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(valor)}`
 }
 
+/** Convierte YYYY-MM-DD o DD/MM/AAAA a DD/MM/AAAA. */
+export function formatFecha(fecha) {
+  if (!fecha) return ''
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) {
+    const [aaaa, mm, dd] = fecha.split('-')
+    return `${dd}/${mm}/${aaaa}`
+  }
+  return fecha
+}
+
 // Valor de un parámetro de proceso formateado en la unidad de la cotización.
 export function valorParametro(param, valor, unidades = { presion: 'bar', caudal: 'lh' }) {
   if (valor === '' || valor == null) return '—'

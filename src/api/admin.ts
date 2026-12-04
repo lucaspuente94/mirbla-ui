@@ -106,6 +106,10 @@ export function apiEliminarPlantilla(id: string) {
   return http.delete(`/admin/catalogo/plantillas/${id}`)
 }
 
+export function apiPatchParrafosPlantilla(id: string, parrafos: string[]) {
+  return http.put(`/admin/catalogo/plantillas/${id}/parrafos`, parrafos)
+}
+
 export function apiAgregarEjeAPlantilla(plantillaId: string, ejeId: string) {
   return http.post(`/admin/catalogo/plantillas/${plantillaId}/ejes`, { ejeId })
 }
@@ -122,28 +126,24 @@ export function apiQuitarBloqueAPlantilla(plantillaId: string, bloqueId: string)
   return http.delete(`/admin/catalogo/plantillas/${plantillaId}/bloques/${bloqueId}`)
 }
 
-export function apiCrearFamilia(payload: Record<string, unknown>) {
-  return http.post('/admin/catalogo/familias', payload)
+export function apiCrearNodo(payload: Record<string, unknown>) {
+  return http.post('/admin/catalogo/nodos', payload)
 }
 
-export function apiActualizarFamilia(id: string, payload: Record<string, unknown>) {
-  return http.put(`/admin/catalogo/familias/${id}`, payload)
+export function apiActualizarNodo(id: string, payload: Record<string, unknown>) {
+  return http.put(`/admin/catalogo/nodos/${id}`, payload)
 }
 
-export function apiEliminarFamilia(id: string) {
-  return http.delete(`/admin/catalogo/familias/${id}`)
+export function apiEliminarNodo(id: string) {
+  return http.delete(`/admin/catalogo/nodos/${id}`)
 }
 
-export function apiCrearModelo(payload: Record<string, unknown>) {
-  return http.post('/admin/catalogo/modelos', payload)
+export function apiAgregarFamiliaAPlantilla(plantillaId: string, nodoId: string) {
+  return http.post(`/admin/catalogo/plantillas/${plantillaId}/familias/${nodoId}`)
 }
 
-export function apiActualizarModelo(id: string, payload: Record<string, unknown>) {
-  return http.put(`/admin/catalogo/modelos/${id}`, payload)
-}
-
-export function apiEliminarModelo(id: string) {
-  return http.delete(`/admin/catalogo/modelos/${id}`)
+export function apiQuitarFamiliaAPlantilla(plantillaId: string, nodoId: string) {
+  return http.delete(`/admin/catalogo/plantillas/${plantillaId}/familias/${nodoId}`)
 }
 
 // ── Bloques admin ──────────────────────────────────────────
@@ -194,16 +194,16 @@ export function apiEliminarEje(id: string) {
 }
 
 // ── Tabla de desempeño ─────────────────────────────────────────────────────
-export function apiCrearFilaDesempeno(modeloId: string, payload: Record<string, unknown>) {
-  return http.post(`/admin/catalogo/modelos/${modeloId}/desempeno`, payload)
+export function apiCrearFilaDesempeno(nodoId: string, payload: Record<string, unknown>) {
+  return http.post(`/admin/catalogo/nodos/${nodoId}/desempeno`, payload)
 }
 
-export function apiActualizarFilaDesempeno(modeloId: string, filaId: number, payload: Record<string, unknown>) {
-  return http.put(`/admin/catalogo/modelos/${modeloId}/desempeno/${filaId}`, payload)
+export function apiActualizarFilaDesempeno(nodoId: string, filaId: number, payload: Record<string, unknown>) {
+  return http.put(`/admin/catalogo/nodos/${nodoId}/desempeno/${filaId}`, payload)
 }
 
-export function apiEliminarFilaDesempeno(modeloId: string, filaId: number) {
-  return http.delete(`/admin/catalogo/modelos/${modeloId}/desempeno/${filaId}`)
+export function apiEliminarFilaDesempeno(nodoId: string, filaId: number) {
+  return http.delete(`/admin/catalogo/nodos/${nodoId}/desempeno/${filaId}`)
 }
 
 export function apiCrearValorEje(ejeId: string, payload: Record<string, unknown>) {
@@ -216,4 +216,21 @@ export function apiActualizarValorEje(ejeId: string, valorId: string, payload: R
 
 export function apiEliminarValorEje(ejeId: string, valorId: string) {
   return http.delete(`/admin/catalogo/ejes/${ejeId}/valores/${valorId}`)
+}
+
+// ── Nomenclador (opcion_sistema) ───────────────────────────
+export function apiPatchOpcionSistema(id: string, cambios: Record<string, unknown>) {
+  return http.patch(`/admin/catalogo/opciones-sistema/${id}`, cambios)
+}
+
+export function apiEliminarOpcionSistema(id: string) {
+  return http.delete(`/admin/catalogo/opciones-sistema/${id}`)
+}
+
+export function apiCrearOpcionSistema(payload: {
+  id: string; padreId: string | null; posicion: number; nivel: number
+  nombreClave?: string | null; codigo: string; etiqueta: string
+  textoPdf?: string | null; valorNumerico?: number | null; orden: number; activo: boolean
+}) {
+  return http.post('/admin/catalogo/opciones-sistema', payload)
 }

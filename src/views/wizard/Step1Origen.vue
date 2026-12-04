@@ -2,6 +2,7 @@
 import { shallowRef, ref, onMounted, computed } from 'vue'
 import { useWizard } from '@/composables/useWizard.js'
 import { apiListarCotizaciones, apiGetCotizacion } from '@/api/cotizaciones.ts'
+import { formatFecha } from '@/domain/unidades.js'
 import WizardFooter from '@/components/wizard/WizardFooter.vue'
 
 const { form, nextStep, cargarEnForm } = useWizard()
@@ -184,7 +185,7 @@ const cotizacionesFiltradas = computed(() => {
               <span class="cot-ref">{{ cot.referenciaInterna }}</span>
               <span class="cot-cliente">{{ cot.cliente }}</span>
               <span class="cot-proj">{{ cot.nombreProyecto ?? cot.proyecto ?? '—' }}</span>
-              <span class="cot-fecha">{{ cot.fecha }}</span>
+              <span class="cot-fecha">{{ formatFecha(cot.fecha) }}</span>
             </button>
           </div>
         </div>

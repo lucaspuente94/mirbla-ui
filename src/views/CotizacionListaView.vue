@@ -5,6 +5,7 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { apiListarCotizaciones, apiDuplicarCotizacion } from '@/api/cotizaciones'
+import { formatFecha } from '@/domain/unidades.js'
 import type { CotizacionResumen, EstadoCotizacion } from '@/types'
 
 const router = useRouter()
@@ -124,7 +125,7 @@ const ESTADOS: Array<{ value: EstadoCotizacion | ''; label: string }> = [
               <td>{{ c.cliente }}</td>
               <td>{{ c.nombreProyecto ?? '—' }}</td>
               <td><StatusBadge :estado="c.estado" /></td>
-              <td>{{ c.fecha }}</td>
+              <td>{{ formatFecha(c.fecha) }}</td>
               <td class="actions-cell" @click.stop>
                 <button class="btn-action" @click="irADetalle(c.id)" title="Ver detalle">
                   <svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.5"/><path d="M2 10C4 5.5 7.5 3 10 3s6 2.5 8 7c-2 4.5-5.5 7-8 7s-6-2.5-8-7z" stroke="currentColor" stroke-width="1.5"/></svg>

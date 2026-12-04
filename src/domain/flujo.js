@@ -18,7 +18,7 @@ export function construirFlujoItem(item, { unidades = { presion: 'bar', caudal: 
   }
 
   for (const b of item.bloques) {
-    if (!b.incluido) continue
+    if (!b.incluido || !b.activado) continue
     out.push({ t: 'bloqueTitulo', titulo: b.titulo, flags: b.flags, keepWithNext: true })
     b.parrafos.forEach((p) => out.push({ t: 'parrafo', texto: p, flags: b.flags }))
     if (b.tabla) out.push({ t: 'tablaKV', filas: b.tabla })

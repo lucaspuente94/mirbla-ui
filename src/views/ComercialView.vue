@@ -12,6 +12,7 @@ import {
   apiGenerarPdfComercial,
 } from '@/api/comercial'
 import { apiGenerarPdfTecnico } from '@/api/cotizaciones'
+import { formatFecha } from '@/domain/unidades.js'
 import type { CotizacionDetalle, CondicionesComerciales, PrecioItem } from '@/types'
 
 const router = useRouter()
@@ -221,7 +222,7 @@ const puedeGenerarComercial = computed(() =>
               <div class="info-row" v-if="cot.clienteFinal"><span class="info-label">Cliente final</span><span>{{ cot.clienteFinal }}</span></div>
               <div class="info-row" v-if="cot.nombreProyecto"><span class="info-label">Proyecto</span><span>{{ cot.nombreProyecto }}</span></div>
               <div class="info-row" v-if="cot.prNumero"><span class="info-label">N° P.R.</span><span>{{ cot.prNumero }}</span></div>
-              <div class="info-row"><span class="info-label">Fecha</span><span>{{ cot.fecha }}</span></div>
+              <div class="info-row"><span class="info-label">Fecha</span><span>{{ formatFecha(cot.fecha) }}</span></div>
             </div>
 
             <div class="item-list">

@@ -32,6 +32,7 @@ export function adaptarItemResuelto(backendDto, item, svgKey = null) {
       id: b.bloqueId,
       titulo: b.titulo,
       incluido: b.incluido,
+      activado: b.activadoPorCondicion ?? true,
       parrafos: b.parrafos ?? [],
       bullets,
       tabla: null,
@@ -41,6 +42,7 @@ export function adaptarItemResuelto(backendDto, item, svgKey = null) {
   })
 
   return {
+    id: item?.id ?? null,
     etiqueta: backendDto.etiqueta ?? item?.etiqueta ?? '',
     titulo: backendDto.titulo ?? '',
     codigo: backendDto.codigoConfiguracion ?? '',

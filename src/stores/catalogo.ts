@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
-import { apiGetArbol, apiGetEjes, apiGetBloques, apiGetPlantillas, apiGetFamilias } from '@/api/catalogo'
-import type { NodoCatalogo, FamiliaBombaApi, ModeloBombaApi, TablaDesempenoApi, NodoNavegacion, BombaRef } from '@/types'
+import { apiGetArbol, apiGetEjes, apiGetBloques, apiGetPlantillas, apiGetFamilias, apiGetNodos, apiGetOpcionesSistema } from '@/api/catalogo'
+import type { NodoCatalogo, FamiliaBombaApi, ModeloBombaApi, TablaDesempenoApi, NodoNavegacion, BombaRef, NodoCatalogoApiDto, OpcionSistemaApi } from '@/types'
 
 const TIPO_COLORES = [
   '#7B2D8B',
@@ -23,6 +23,10 @@ export const useCatalogoStore = defineStore('catalogo', () => {
   const bloques = ref<BloqueApi[]>([])
   const plantillas = ref<PlantillaApi[]>([])
   const familias = ref<FamiliaBombaApi[]>([])
+  const nodos = ref<NodoCatalogoApiDto[]>([])
+  const opcionesSistema = ref<OpcionSistemaApi[]>([])
+  /** Mapa plano id → nodo para lookup O(1). */
+  const opcionesSistemaPlano = ref<Map<string, OpcionSistemaApi>>(new Map())
   const cargado = shallowRef(false)
   const cargando = shallowRef(false)
   const error = shallowRef<string | null>(null)
@@ -32,18 +36,23 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     cargando.value = true
     error.value = null
     try {
-      const [resArbol, resEjes, resBloques, resPlantillas, resFamilias] = await Promise.all([
+      const [resArbol, resEjes, resBloques, resPlantillas, resFamilias, resNodos, resOpciones] = await Promise.all([
         apiGetArbol(),
         apiGetEjes(),
         apiGetBloques(),
         apiGetPlantillas(),
         apiGetFamilias(),
+        apiGetNodos(),
+        apiGetOpcionesSistema(),
       ])
       arbol.value = resArbol.data
       ejes.value = resEjes.data
       bloques.value = resBloques.data
       plantillas.value = resPlantillas.data
       familias.value = resFamilias.data
+      nodos.value = resNodos.data
+      opcionesSistema.value = resOpciones.data
+      opcionesSistemaPlano.value = flattenOpcionesSistema(resOpciones.data)
       cargado.value = true
     } catch (e: unknown) {
       error.value = e instanceof Error ? e.message : 'Error al cargar catálogo'
@@ -54,6 +63,24 @@ export const useCatalogoStore = defineStore('catalogo', () => {
 
   function invalidar() {
     cargado.value = false
+  }
+
+  function flattenOpcionesSistema(roots: OpcionSistemaApi[]): Map<string, OpcionSistemaApi> {
+    const map = new Map<string, OpcionSistemaApi>()
+    function walk(node: OpcionSistemaApi) {
+      map.set(node.id, node)
+      node.hijos?.forEach(walk)
+    }
+    roots.forEach(walk)
+    return map
+  }
+
+  function opcionSistemaPorNombreClave(nombreClave: string): OpcionSistemaApi | null {
+    return opcionesSistema.value.find((p) => p.nombreClave === nombreClave) ?? null
+  }
+
+  function opcionSistemaPorId(id: string): OpcionSistemaApi | null {
+    return opcionesSistemaPlano.value.get(id) ?? null
   }
 
   function plantillaPorId(id: string): PlantillaApi | null {
@@ -70,6 +97,15 @@ export const useCatalogoStore = defineStore('catalogo', () => {
 
   function familiaPorId(id: string): FamiliaBombaApi | null {
     return familias.value.find((f) => f.id === id) ?? null
+  }
+
+  function nodoCatalogoPorId(id: string): NodoCatalogoApiDto | null {
+    for (const n of nodos.value) {
+      if (n.id === id) return n
+      const h = n.hijos?.find((c) => c.id === id)
+      if (h) return h
+    }
+    return null
   }
 
   function modeloPorId(familiaId: string, modeloId: string): ModeloBombaApi | null {
@@ -127,6 +163,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
       campos,
       bloquesExcluidos: [],
       detallesBloque: {},
+      detallesEje: {},
       equiposIds: [],
     }
   }
@@ -311,6 +348,8 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     bloques,
     plantillas,
     familias,
+    nodos,
+    opcionesSistema,
     cargado,
     cargando,
     error,
@@ -320,6 +359,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     ejePorId,
     bloquePorId,
     familiaPorId,
+    nodoCatalogoPorId,
     modeloPorId,
     opcionesGolpes,
     opcionesCabezal,
@@ -329,5 +369,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     ancestrosDeNodo,
     buscarEnArbol,
     arbolParaNavegacion,
+    opcionSistemaPorNombreClave,
+    opcionSistemaPorId,
   }
 })

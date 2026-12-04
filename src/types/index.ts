@@ -205,6 +205,37 @@ export interface NodoNavegacion {
   hijos?: NodoNavegacion[]
 }
 
+export interface NodoCatalogoApiDto {
+  id: string
+  nombre: string
+  tipoItemId: number
+  tipoNombre?: string
+  tipoSlug?: string
+  tipoHijoId?: number | null
+  tipoHijoSlug?: string | null
+  schemaNodo: Array<{ key: string; label: string; tipo: string }>
+  padreId: string | null
+  campos: Record<string, unknown>
+  tablaDesempeno: TablaDesempenoApi[]
+  hijos: NodoCatalogoApiDto[]
+}
+
+// ── Opciones del nomenclador (nuevo árbol) ─────────────────
+export interface OpcionSistemaApi {
+  id: string
+  padreId: string | null
+  posicion: number
+  nivel: number
+  nombreClave: string | null
+  codigo: string
+  etiqueta: string
+  textoPdf: string | null
+  valorNumerico: number | null
+  orden: number
+  activo: boolean
+  hijos: OpcionSistemaApi[]
+}
+
 // ── PDF ───────────────────────────────────────────────────
 export interface PdfResponse {
   url: string

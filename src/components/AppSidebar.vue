@@ -42,6 +42,7 @@ const navItems: NavItem[] = [
   { label: 'Auditoría', icon: 'audit', to: '/admin/auditoria', roles: ['ADMIN'] },
   // Gestor
   { label: 'Catálogo', icon: 'grid', to: '/gestor/catalogo', roles: ['GESTOR'] },
+  { label: 'Nomenclador', icon: 'sliders', to: '/gestor/nomenclador', roles: ['GESTOR'] },
 ]
 
 const visibles = computed(() =>

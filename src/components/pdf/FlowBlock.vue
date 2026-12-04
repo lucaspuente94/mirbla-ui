@@ -205,8 +205,8 @@ function segmentos(texto = '', rotulo = false) {
 
 .parrafo { font-size: 11.5px; color: #4A5265; line-height: 1.65; margin-bottom: 8px; }
 .parrafo--puente { font-style: italic; }
-.parrafo--detalle { color: #353D50; border-left: 2px solid #C0392B; padding-left: 8px; }
-.detalle-rotulo { color: #C0392B; }
+.parrafo--detalle { color: #374151; border-left: 2px solid #94A3B8; padding-left: 8px; }
+.detalle-rotulo { color: #64748B; }
 .parrafo--importante { border: 1.5px solid #C0392B; background: #FDF4F2; color: #232B3B; padding: 8px 10px; border-radius: 3px; font-weight: 600; }
 
 .item-title { font-size: 12.5px; font-weight: 700; color: #151b28; text-transform: uppercase; letter-spacing: 0.02em; border-bottom: 1px solid #E2E5EB; padding-top: 14px; padding-bottom: 4px; margin-bottom: 8px; }

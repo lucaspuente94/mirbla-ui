@@ -92,7 +92,49 @@ watch(
 watch(() => props.unidades, () => { resolverItemAsync() }, { deep: true })
 watch(() => props.etiqueta, () => { resolverItemAsync() })
 
-const flujo = computed(() => (resuelto.value ? construirFlujoItem(resuelto.value, { unidades: props.unidades }) : []))
+// Inyecta bloques de textoComercial para los chips que el usuario seleccionó explícitamente.
+// Soporta formato nuevo "P1.SQS" (árbol opcionesSistema) y legado "ejeId:localId".
+const resueltoConEjeTextos = computed(() => {
+  if (!resuelto.value || !borrador.value) return resuelto.value
+  const ejeTextoBloques = []
+  for (const ejeId of ejesPlantilla.value) {
+    const selectedId = borrador.value.opciones?.[ejeId]
+    const detalleEje = borrador.value.detallesEje?.[ejeId] ?? ''
+    let textoComercial = ''
+    let titulo = ''
+    if (selectedId && /^P\d+\./.test(selectedId)) {
+      // Nuevo formato: buscar en árbol
+      const opcion = catalogoStore.opcionSistemaPorId?.(selectedId)
+      textoComercial = opcion?.textoPdf ?? ''
+      const posicion = catalogoStore.opcionSistemaPorNombreClave?.(ejeId)
+      titulo = posicion?.etiqueta ?? ejeId
+    } else {
+      // Legado
+      const eje = getEje(ejeId)
+      if (!eje) continue
+      const valor = selectedId ? eje?.valores?.find((v) => v.id === selectedId) : null
+      textoComercial = valor?.textoComercial ?? ''
+      titulo = eje?.nombre ?? ejeId
+    }
+    if (!textoComercial && !detalleEje) continue
+    const parrafos = textoComercial ? [textoComercial] : []
+    ejeTextoBloques.push({
+      id: 'eje_texto_' + ejeId,
+      titulo,
+      incluido: true,
+      activado: true,
+      parrafos,
+      bullets: [],
+      tabla: null,
+      flags: [],
+      detalle: detalleEje,
+    })
+  }
+  if (!ejeTextoBloques.length) return resuelto.value
+  return { ...resuelto.value, bloques: [...resuelto.value.bloques, ...ejeTextoBloques] }
+})
+
+const flujo = computed(() => (resueltoConEjeTextos.value ? construirFlujoItem(resueltoConEjeTextos.value, { unidades: props.unidades }) : []))
 
 const ALTO_UTIL = 955
 const { paginas, contenedorMedicion } = usePaginacion(flujo, { altoUtil: ALTO_UTIL })
@@ -119,7 +161,7 @@ const bloquesPlantilla = computed(() => {
   const bloqueIds = (plantilla.value).bloques ?? []
   return bloqueIds.map((id) => catalogoStore.bloquePorId(id)).filter(Boolean)
 })
-const bloqueOmitido = (id) => resuelto.value && !resuelto.value.bloques.some((b) => b.id === id)
+const bloqueOmitido = (id) => resueltoConEjeTextos.value && !resueltoConEjeTextos.value.bloques.some((b) => b.id === id)
 
 const ejesPlantilla = computed(() => {
   if (!plantilla.value) return []
@@ -173,7 +215,7 @@ function seleccionarHoja(hoja) {
   }
   const previo = borrador.value
   borrador.value = catalogoStore.nuevoItemDesdeHoja(hoja)
-  if (previo) Object.assign(borrador.value, { id: previo.id, cantidad: previo.cantidad, tag: previo.tag, relacion: { ...previo.relacion }, detalle: previo.detalle })
+  if (previo) Object.assign(borrador.value, { id: previo.id, cantidad: previo.cantidad, tag: previo.tag, relacion: { ...previo.relacion }, detalle: previo.detalle, detallesEje: { ...previo.detallesEje } })
 }
 
 const procesoTexto = computed(() => (props.proceso ? `${caudal(props.proceso.caudalMin, props.unidades.caudal)} – ${caudal(props.proceso.caudalMax, props.unidades.caudal)} · ${presion(props.proceso.presionBar, props.unidades.presion)}` : ''))
@@ -184,11 +226,70 @@ function getEje(ejeId) {
 
 function getValoresEje(ejeId) {
   const eje = getEje(ejeId)
-  return (eje)?.valores ?? []
+  const valores = (eje)?.valores ?? []
+  const opciones = borrador.value?.opciones ?? {}
+  return valores.filter((v) => {
+    const cond = v.condicion
+    if (!cond || Object.keys(cond).length === 0) return true
+    return Object.entries(cond).every(([condEjeId, condValorId]) => opciones[condEjeId] === condValorId)
+  })
 }
 
 function getNombreEje(ejeId) {
+  const posicion = catalogoStore.opcionSistemaPorNombreClave?.(ejeId)
+  if (posicion) return posicion.etiqueta
   return (getEje(ejeId))?.nombre ?? ejeId
+}
+
+/** Devuelve los chips de nivel 2 para un eje (nuevo árbol o legado). */
+function getChipsNivel2(ejeId) {
+  const posicion = catalogoStore.opcionSistemaPorNombreClave?.(ejeId)
+  if (posicion) return posicion.hijos ?? []
+  return getValoresEje(ejeId)
+}
+
+/** Devuelve si los chips son del árbol nuevo. */
+function esArbolNuevo(ejeId) {
+  return !!(catalogoStore.opcionSistemaPorNombreClave?.(ejeId))
+}
+
+/** Detecta el id de nivel 2 seleccionado actualmente (si hay valor en opciones). */
+function getNivel2Seleccionado(ejeId) {
+  const val = borrador.value?.opciones?.[ejeId]
+  if (!val || !/^P\d+\./.test(val)) return null
+  const partes = val.split('.')
+  return partes.length >= 2 ? partes[0] + '.' + partes[1] : val
+}
+
+/** Devuelve los chips de nivel 3 del nodo nivel-2 actualmente seleccionado. */
+function getChipsNivel3(ejeId) {
+  const nivel2Id = getNivel2Seleccionado(ejeId)
+  if (!nivel2Id) return []
+  const nodo = catalogoStore.opcionSistemaPorId?.(nivel2Id)
+  return nodo?.hijos ?? []
+}
+
+function esNivel2Activo(ejeId, nodoId) {
+  const val = borrador.value?.opciones?.[ejeId]
+  if (!val) return false
+  return val === nodoId || val.startsWith(nodoId + '.')
+}
+
+function seleccionarNivel2(ejeId, nodo) {
+  const tieneHijos = nodo.hijos?.length > 0
+  const actual = borrador.value.opciones[ejeId]
+  if (!tieneHijos) {
+    if (actual === nodo.id) delete borrador.value.opciones[ejeId]
+    else borrador.value.opciones[ejeId] = nodo.id
+  } else {
+    if (actual?.startsWith(nodo.id + '.') || actual === nodo.id) delete borrador.value.opciones[ejeId]
+    else borrador.value.opciones[ejeId] = nodo.id
+  }
+}
+
+function seleccionarNivel3(ejeId, nodo) {
+  if (borrador.value.opciones[ejeId] === nodo.id) delete borrador.value.opciones[ejeId]
+  else borrador.value.opciones[ejeId] = nodo.id
 }
 
 function setGolpes(g) {
@@ -322,12 +423,44 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
             </Transition>
           </fieldset>
 
-          <!-- Ejes -->
+          <!-- Opciones (árbol nuevo de nomenclador o ejes legado) -->
           <fieldset v-for="ejeId in ejesPlantilla" :key="ejeId" class="grupo">
             <legend>{{ getNombreEje(ejeId) }}</legend>
+            <!-- Chips nivel 2 -->
             <div class="chips">
-              <button v-for="v in getValoresEje(ejeId)" :key="v.id" class="chip" :class="{ activo: borrador.opciones[ejeId] === v.id }" @click="borrador.opciones[ejeId] = v.id" :aria-pressed="borrador.opciones[ejeId] === v.id">{{ v.etiqueta ?? v.label ?? v.id }}</button>
+              <template v-if="esArbolNuevo(ejeId)">
+                <button
+                  v-for="n2 in getChipsNivel2(ejeId)"
+                  :key="n2.id"
+                  class="chip"
+                  :class="{ activo: esNivel2Activo(ejeId, n2.id) }"
+                  :aria-pressed="esNivel2Activo(ejeId, n2.id)"
+                  @click="seleccionarNivel2(ejeId, n2)"
+                >{{ n2.etiqueta }}</button>
+              </template>
+              <template v-else>
+                <button
+                  v-for="v in getValoresEje(ejeId)"
+                  :key="v.id"
+                  class="chip"
+                  :class="{ activo: borrador.opciones[ejeId] === v.id }"
+                  :aria-pressed="borrador.opciones[ejeId] === v.id"
+                  @click="borrador.opciones[ejeId] === v.id ? (delete borrador.opciones[ejeId]) : (borrador.opciones[ejeId] = v.id)"
+                >{{ v.etiqueta ?? v.label ?? v.id }}</button>
+              </template>
             </div>
+            <!-- Chips nivel 3 (si el nivel-2 seleccionado tiene hijos) -->
+            <div v-if="getChipsNivel3(ejeId).length" class="chips chips--sub">
+              <button
+                v-for="n3 in getChipsNivel3(ejeId)"
+                :key="n3.id"
+                class="chip chip--sub"
+                :class="{ activo: borrador.opciones[ejeId] === n3.id }"
+                :aria-pressed="borrador.opciones[ejeId] === n3.id"
+                @click="seleccionarNivel3(ejeId, n3)"
+              >{{ n3.etiqueta }}</button>
+            </div>
+            <textarea v-model="borrador.detallesEje[ejeId]" class="detalle detalle--eje" rows="1" maxlength="300" placeholder="Detalle puntual (opcional)…"></textarea>
           </fieldset>
 
           <!-- Campos propios -->
@@ -351,33 +484,14 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
             <div class="fila-3">
               <label class="campo"><span>Cantidad</span><input v-model.number="borrador.cantidad" type="number" min="1" /></label>
               <label v-if="!authStore.esTecnico" class="campo"><span>Precio unitario ({{ moneda }})</span><input :value="precio ?? ''" @input="precio = $event.target.value === '' ? null : Number($event.target.value)" type="number" min="0" step="10" placeholder="a cotizar" class="in-precio" /></label>
-              <label class="campo"><span>TAG / referencia del cliente</span><input v-model="borrador.tag" type="text" placeholder="Ej.: L 2061" /></label>
+              <label class="campo"><span>Referencia del cliente</span><input v-model="borrador.tag" type="text" placeholder="Ej.: L 2061" /></label>
             </div>
+            <label class="campo campo--full">
+              <span>Detalle puntual</span>
+              <textarea v-model="borrador.detalle" rows="2" maxlength="300" class="detalle" placeholder="Solo lo que el catálogo no cubre. Máx. 300 caracteres."></textarea>
+            </label>
           </fieldset>
 
-          <!-- Bloques -->
-          <fieldset class="grupo">
-            <legend>Bloques de descripción <span class="legend-sub">se incluyen o excluyen, no se editan</span></legend>
-            <ul class="bloques">
-              <li v-for="b in bloquesPlantilla" :key="b.id" class="bloque" :class="{ omitido: bloqueOmitido(b.id), excluido: borrador.bloquesExcluidos.includes(b.id) }">
-                <label class="switch" :title="bloqueOmitido(b.id) ? 'No aplica con estas opciones' : ''">
-                  <input type="checkbox" :checked="!borrador.bloquesExcluidos.includes(b.id)" :disabled="bloqueOmitido(b.id)" @change="toggleBloque(b.id)" />
-                  <span class="track"><span class="thumb"></span></span>
-                </label>
-                <span class="bloque-nombre">{{ (b.titulo ?? '').replace(/, compuesta por:|:$/, '') }}</span>
-                <span v-if="bloqueOmitido(b.id)" class="bloque-tag">no aplica</span>
-                <button class="bloque-detalle-btn" :class="{ activo: borrador.detallesBloque[b.id] }" @click="detalleAbierto[b.id] = !detalleAbierto[b.id]" :aria-expanded="!!detalleAbierto[b.id]">detalle</button>
-                <Transition name="dato">
-                  <textarea v-if="detalleAbierto[b.id]" v-model="borrador.detallesBloque[b.id]" class="bloque-detalle" rows="2" maxlength="300" placeholder="Aclaración puntual (máx. 300 caracteres). Se imprime en cursiva al final del bloque."></textarea>
-                </Transition>
-              </li>
-            </ul>
-          </fieldset>
-
-          <fieldset class="grupo">
-            <legend>Detalle puntual del ítem</legend>
-            <textarea v-model="borrador.detalle" rows="2" maxlength="300" class="detalle" placeholder="Solo lo que el catálogo no cubre. Máx. 300 caracteres."></textarea>
-          </fieldset>
         </template>
       </section>
 
@@ -480,6 +594,7 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
 
 .fila-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .campo { display: flex; flex-direction: column; gap: 6px; font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-secondary); }
+.campo--full { grid-column: 1 / -1; }
 .campo--2 { grid-column: span 2; }
 .campo input, .campo select, .detalle, .bloque-detalle {
   padding: 8px 10px; border: 1.5px solid var(--color-neutral-300); border-radius: var(--radius-md); font-size: var(--font-size-sm); color: var(--color-text-primary); background: var(--color-surface); outline: none; font-weight: 400;
@@ -487,6 +602,7 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
 }
 .campo input:focus, .campo select:focus, .detalle:focus, .bloque-detalle:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
 .detalle, .bloque-detalle { resize: vertical; line-height: 1.5; }
+.detalle--eje { margin-top: 8px; font-size: var(--font-size-xs); }
 
 .datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
 .datos div { background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-md); padding: 8px 10px; }
@@ -541,4 +657,7 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
 .dato-enter-from { opacity: 0; transform: translateY(4px); }
 .dato-leave-to { opacity: 0; }
 .drawer:focus { outline: none; }
+
+.chips--sub { margin-top: -2px; padding-left: 10px; border-left: 2px solid var(--color-neutral-300); }
+.chip--sub { font-size: var(--font-size-xs); padding: 5px 10px; color: var(--color-text-secondary); }
 </style>

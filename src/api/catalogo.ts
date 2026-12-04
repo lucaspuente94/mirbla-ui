@@ -20,3 +20,11 @@ export function apiGetPlantillas() {
 export function apiGetFamilias() {
   return http.get<FamiliaBombaApi[]>('/catalogo/familias')
 }
+
+export function apiGetNodos() {
+  return http.get<import('@/types').NodoCatalogoApiDto[]>('/catalogo/nodos')
+}
+
+export function apiGetOpcionesSistema() {
+  return http.get<import('@/types').OpcionSistemaApi[]>('/catalogo/opciones-sistema')
+}
