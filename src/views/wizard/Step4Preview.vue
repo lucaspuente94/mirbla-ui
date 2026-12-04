@@ -19,7 +19,7 @@ const cargaState = shallowRef('loading') // 'loading' | 'ok' | 'error'
 const pdfState = shallowRef('idle')    // 'idle' | 'loading' | 'done' | 'error'
 const envioState = shallowRef('idle')  // 'idle' | 'loading' | 'done' | 'error'
 const pdfDocRef = ref(null)
-const escala = shallowRef(0.72)
+const escala = shallowRef(0.75)
 
 const totalPaginas = computed(() => pdfDocRef.value?.totalPaginas ?? 2)
 const alturaEscalada = computed(() => `calc(${totalPaginas.value} * 1123px * var(--s) + ${(totalPaginas.value - 1) * 20}px)`)
@@ -93,7 +93,7 @@ function volverAlInicio() {
         <span class="total-f">{{ itemsSinPrecio ? `${itemsSinPrecio} sin precio · ` : '' }}{{ form.comercial.incluir ? 'precios en la oferta comercial' : 'no se imprime, solo técnica' }}</span>
       </div>
       <div class="zoom" role="group" aria-label="Zoom">
-        <button v-for="z in [0.55, 0.72, 0.9]" :key="z" class="zoom-btn" :class="{ activo: escala === z }" @click="escala = z">{{ Math.round(z * 100) }}%</button>
+        <button v-for="z in [0.55, 0.75, 1]" :key="z" class="zoom-btn" :class="{ activo: escala === z }" @click="escala = z">{{ Math.round(z * 100) }}%</button>
       </div>
     </div>
 

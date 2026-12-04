@@ -70,16 +70,6 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-clientes',
         component: () => import('@/views/admin/AdminClientesView.vue'),
       },
-      {
-        path: 'parametrias',
-        name: 'admin-parametrias',
-        component: () => import('@/views/admin/AdminParametriasView.vue'),
-      },
-      {
-        path: 'auditoria',
-        name: 'admin-auditoria',
-        component: () => import('@/views/admin/AdminAuditoriaView.vue'),
-      },
       { path: 'bloques', redirect: { path: '/admin/catalogo', query: { seccion: 'textos' } } },
       { path: 'ejes', redirect: { path: '/admin/catalogo', query: { seccion: 'opciones' } } },
       { path: 'nomenclador', redirect: { path: '/admin/catalogo', query: { seccion: 'sistemas' } } },

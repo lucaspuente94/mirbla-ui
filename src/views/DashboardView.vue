@@ -92,20 +92,6 @@ const listasParaGenerar = computed(() =>
             <span class="admin-card-label">Clientes</span>
             <span class="admin-card-desc">Clientes y clientes finales</span>
           </button>
-          <button class="admin-card" @click="router.push('/admin/parametrias')">
-            <span class="admin-card-icon">
-              <svg viewBox="0 0 24 24" fill="none"><line x1="4" y1="7" x2="20" y2="7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="4" y1="12" x2="20" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="4" y1="17" x2="20" y2="17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="7" r="2.5" fill="white" stroke="currentColor" stroke-width="1.5"/><circle cx="15" cy="12" r="2.5" fill="white" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="17" r="2.5" fill="white" stroke="currentColor" stroke-width="1.5"/></svg>
-            </span>
-            <span class="admin-card-label">Parámetros</span>
-            <span class="admin-card-desc">Textos, configuración global</span>
-          </button>
-          <button class="admin-card" @click="router.push('/admin/auditoria')">
-            <span class="admin-card-icon">
-              <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M8 9h8M8 13h8M8 17h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </span>
-            <span class="admin-card-label">Auditoría</span>
-            <span class="admin-card-desc">Historial de acciones</span>
-          </button>
         </div>
       </template>
 

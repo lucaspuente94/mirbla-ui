@@ -21,7 +21,7 @@ const cierreResumen = computed(() => {
 })
 const previsualizar = ref(false)
 const previewDoc = ref(null)
-const previewEscala = ref(0.72)
+const previewEscala = ref(0.75)
 const cotizacionPreview = ref(null)
 const errorPreview = ref('')
 
@@ -161,7 +161,7 @@ function etiquetaDe(item) {
                 </div>
                 <div class="modal-tools">
                   <div class="zoom" role="group" aria-label="Zoom">
-                    <button v-for="z in [0.55, 0.72, 0.9]" :key="z" class="zoom-btn" :class="{ activo: previewEscala === z }" @click="previewEscala = z">{{ Math.round(z * 100) }}%</button>
+                    <button v-for="z in [0.55, 0.75, 1]" :key="z" class="zoom-btn" :class="{ activo: previewEscala === z }" @click="previewEscala = z">{{ Math.round(z * 100) }}%</button>
                   </div>
                   <button class="btn btn--ghost" @click="previsualizar = false">Cerrar</button>
                 </div>

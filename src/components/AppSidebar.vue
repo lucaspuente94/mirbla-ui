@@ -38,8 +38,6 @@ const navItems: NavItem[] = [
   { label: 'Catálogo', icon: 'grid', to: '/admin/catalogo', roles: ['ADMIN'] },
   { label: 'Usuarios', icon: 'users', to: '/admin/usuarios', roles: ['ADMIN'] },
   { label: 'Clientes', icon: 'briefcase', to: '/admin/clientes', roles: ['ADMIN'] },
-  { label: 'Parámetros', icon: 'sliders', to: '/admin/parametrias', roles: ['ADMIN'] },
-  { label: 'Auditoría', icon: 'audit', to: '/admin/auditoria', roles: ['ADMIN'] },
   // Gestor
   { label: 'Catálogo', icon: 'grid', to: '/gestor/catalogo', roles: ['GESTOR'] },
 ]
@@ -106,18 +104,6 @@ async function logout() {
               <svg v-if="item.icon === 'briefcase'" viewBox="0 0 20 20" fill="none">
                 <rect x="2" y="7" width="16" height="11" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
                 <path d="M7 7V5a1 1 0 011-1h4a1 1 0 011 1v2M2 12h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-              </svg>
-              <svg v-if="item.icon === 'sliders'" viewBox="0 0 20 20" fill="none">
-                <line x1="4" y1="6" x2="16" y2="6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                <line x1="4" y1="10" x2="16" y2="10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                <line x1="4" y1="14" x2="16" y2="14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-                <circle cx="8" cy="6" r="2" fill="white" stroke="currentColor" stroke-width="1.5"/>
-                <circle cx="13" cy="10" r="2" fill="white" stroke="currentColor" stroke-width="1.5"/>
-                <circle cx="7" cy="14" r="2" fill="white" stroke="currentColor" stroke-width="1.5"/>
-              </svg>
-              <svg v-if="item.icon === 'audit'" viewBox="0 0 20 20" fill="none">
-                <rect x="3" y="2" width="14" height="16" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M7 7h6M7 10h6M7 13h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
               </svg>
             </span>
             <span class="nav-label">{{ item.label }}</span>
