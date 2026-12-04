@@ -1,15 +1,12 @@
 <script setup lang="ts">
-import { shallowRef, useTemplateRef } from 'vue'
+import { shallowRef } from 'vue'
 import {
   apiDescartarBorrador,
-  apiExportarNomenclador,
-  apiImportarNomenclador,
   apiPublicarNomenclador,
 } from '@/api/admin'
 import { useNomencladorAdmin } from '@/composables/useNomencladorAdmin'
 
-defineProps<{ vistaAbierta: boolean }>()
-const emit = defineEmits<{ alternarVista: [] }>()
+const emit = defineEmits<{ previsualizar: [] }>()
 
 const { estado, guardar } = useNomencladorAdmin()
 
@@ -17,7 +14,6 @@ const publicando = shallowRef(false)
 const nota = shallowRef('')
 const descarteArmado = shallowRef(false)
 const aviso = shallowRef('')
-const selector = useTemplateRef<HTMLInputElement>('selector')
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -44,26 +40,6 @@ async function descartar() {
   publicando.value = false
   if (await guardar(() => apiDescartarBorrador())) avisar('Se descartaron los cambios sin publicar.')
 }
-
-async function exportar() {
-  const { data } = await apiExportarNomenclador()
-  const enlace = document.createElement('a')
-  enlace.href = URL.createObjectURL(data)
-  enlace.download = 'nomenclador.xlsx'
-  enlace.click()
-  URL.revokeObjectURL(enlace.href)
-}
-
-async function importar(e: Event) {
-  const entrada = e.target as HTMLInputElement
-  const archivo = entrada.files?.[0]
-  entrada.value = ''
-  if (!archivo) return
-  await guardar(async () => {
-    const { data } = await apiImportarNomenclador(archivo)
-    avisar(`Excel importado al borrador: ${data.creados} nuevos, ${data.actualizados} modificados, ${data.sinCambios} sin cambios.`)
-  })
-}
 </script>
 
 <template>
@@ -84,18 +60,14 @@ async function importar(e: Event) {
     </Transition>
 
     <div class="acciones">
-      <button class="btn btn--ghost btn--sm" @click="exportar">Descargar Excel</button>
-      <button class="btn btn--ghost btn--sm" @click="selector?.click()">Subir Excel</button>
-      <input ref="selector" type="file" accept=".xlsx" hidden @change="importar" />
-      <button class="btn btn--ghost btn--sm" :aria-pressed="vistaAbierta" @click="emit('alternarVista')">
-        {{ vistaAbierta ? 'Ocultar oferta' : 'Ver oferta' }}
+      <button class="btn btn--ghost btn--sm" @click="emit('previsualizar')">Previsualizar</button>
+      <button v-if="estado?.pendiente" class="btn btn--ghost btn--sm" :class="{ 'btn--peligro': descarteArmado }" @click="descartar">
+        {{ descarteArmado ? '¿Descartar todo?' : 'Descartar' }}
       </button>
-      <template v-if="estado?.pendiente">
-        <button class="btn btn--ghost btn--sm" :class="{ 'btn--peligro': descarteArmado }" @click="descartar">
-          {{ descarteArmado ? '¿Descartar todo?' : 'Descartar' }}
-        </button>
-        <button class="btn btn--accent btn--sm" @click="publicando = !publicando">Publicar…</button>
-      </template>
+      <button
+        class="btn btn--accent btn--sm" :disabled="!estado?.pendiente"
+        :title="estado?.pendiente ? '' : 'No hay cambios sin publicar'" @click="publicando = !publicando"
+      >Publicar…</button>
     </div>
 
     <Transition name="pub">

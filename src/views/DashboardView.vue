@@ -5,7 +5,6 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import StatusBadge from '@/components/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
 import { apiListarCotizaciones } from '@/api/cotizaciones'
-import { apiListarComercial } from '@/api/comercial'
 import type { CotizacionResumen, EstadoCotizacion } from '@/types'
 
 const router = useRouter()
@@ -26,7 +25,7 @@ onMounted(async () => {
       const { data } = await apiListarCotizaciones({ size: 20 })
       cotizaciones.value = data.content
     } else if (esComercial.value) {
-      const { data } = await apiListarComercial({ size: 20 })
+      const { data } = await apiListarCotizaciones({ size: 100 })
       cotizaciones.value = data.content
     }
   } catch {

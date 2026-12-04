@@ -1,28 +1,16 @@
 import http from './http'
-import type {
-  CotizacionDetalle,
-  CondicionesComerciales,
-  PdfResponse,
-  Paginated,
-  CotizacionResumen,
-} from '@/types'
+import type { CondicionesOferta, OfertaComercial, PdfResponse, PrecioItem } from '@/types'
 
 export function apiGetCotizacionComercial(id: number) {
-  return http.get<CotizacionDetalle>(`/comercial/cotizaciones/${id}`)
+  return http.get<OfertaComercial>(`/comercial/cotizaciones/${id}`)
 }
 
-export function apiGuardarCondicionesComerciales(
-  id: number,
-  payload: CondicionesComerciales
-) {
-  return http.put(`/comercial/cotizaciones/${id}`, payload)
+export function apiGuardarCondicionesComerciales(id: number, condiciones: CondicionesOferta) {
+  return http.put(`/comercial/cotizaciones/${id}`, condiciones)
 }
 
-export function apiGuardarPrecios(
-  id: number,
-  precios: Array<{ itemId: number; precioUnitario: number | null; incluirEnTotal: boolean }>
-) {
-  return http.put(`/comercial/cotizaciones/${id}/precios`, { precios })
+export function apiGuardarPrecios(id: number, precios: PrecioItem[]) {
+  return http.put(`/comercial/cotizaciones/${id}/precios`, precios)
 }
 
 export function apiMarcarListaParaGenerar(id: number) {
@@ -35,8 +23,4 @@ export function apiDevolverATecnico(id: number, motivo: string) {
 
 export function apiGenerarPdfComercial(id: number) {
   return http.post<PdfResponse>(`/pdf/cotizaciones/${id}/comercial`)
-}
-
-export function apiListarComercial(params?: { estado?: string; page?: number; size?: number }) {
-  return http.get<Paginated<CotizacionResumen>>('/comercial/cotizaciones', { params })
 }

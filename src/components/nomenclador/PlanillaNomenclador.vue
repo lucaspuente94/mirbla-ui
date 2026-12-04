@@ -31,7 +31,7 @@ const vista = shallowRef<Vista>('planilla')
 const posicionId = shallowRef('P1')
 const codigoId = shallowRef<string | null>(null)
 const busqueda = ref('')
-const vistaPreviaAbierta = shallowRef(true)
+const vistaPreviaAbierta = shallowRef(false)
 const nuevaPosicion = shallowRef<string | null>(null)
 const listaNueva = ref<{ codigoId: string; nombre: string } | null>(null)
 const listaId = shallowRef<number | null>(null)
@@ -154,8 +154,8 @@ async function crearLista(c: CodigoNomenclador) {
 </script>
 
 <template>
-  <div class="nom" :class="{ 'nom--con-vista': vistaPreviaAbierta && vista === 'planilla' }">
-    <BarraPublicacion :vista-abierta="vistaPreviaAbierta" @alternar-vista="vistaPreviaAbierta = !vistaPreviaAbierta" />
+  <div class="nom">
+    <BarraPublicacion @previsualizar="vistaPreviaAbierta = true" />
 
     <div class="cuerpo">
       <aside class="riel">
@@ -286,7 +286,7 @@ async function crearLista(c: CodigoNomenclador) {
             </div>
 
             <Transition name="panel">
-              <section v-if="codigo && !vistaPreviaAbierta" :key="codigo.id" class="detalle">
+              <section v-if="codigo" :key="codigo.id" class="detalle">
                 <article class="vista-previa">
                   <h3>Texto de <code>{{ codigo.codigo }}</code> en la oferta</h3>
                   <p v-if="codigo.descripcionComercial" class="texto">
@@ -300,10 +300,12 @@ async function crearLista(c: CodigoNomenclador) {
         </Transition>
       </main>
 
-      <Transition name="cajon">
-        <VistaPreviaOferta v-if="vistaPreviaAbierta && vista === 'planilla' && nomenclador" class="lateral" :posicion-id="posicionId" :foco="codigoId" />
-      </Transition>
     </div>
+    <Teleport to="body">
+      <Transition name="previa">
+        <VistaPreviaOferta v-if="vistaPreviaAbierta && nomenclador" :foco="codigoId" @cerrar="vistaPreviaAbierta = false" />
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -334,12 +336,6 @@ async function crearLista(c: CodigoNomenclador) {
 .pos-nueva .field-input, .lista-nueva .field-input { flex: 1; min-width: 0; padding: 5px 8px; font-size: var(--font-size-sm); }
 .pos-nueva .btn, .lista-nueva .btn { padding: 5px 10px; font-size: var(--font-size-xs); }
 
-/* Con la oferta abierta el riel se angosta pero conserva los nombres, para dejarle lugar a la planilla. */
-.nom--con-vista .riel { width: 208px; padding-inline: 8px; }
-.nom--con-vista .pos-cuenta { display: none; }
-.nom--con-vista .pos { padding-inline: 6px; gap: 6px; font-size: var(--font-size-xs); line-height: 1.3; }
-.nom--con-vista .planilla { padding: var(--space-4); min-width: 700px; }
-.lateral { width: 340px; flex-shrink: 0; }
 
 .hoja { flex: 1; min-width: 0; overflow: auto; }
 .aviso { margin: var(--space-4) var(--space-6) 0; padding: 10px 14px; border-radius: var(--radius-md); background: var(--color-error-light); color: var(--color-error); font-size: var(--font-size-sm); }
@@ -413,13 +409,16 @@ async function crearLista(c: CodigoNomenclador) {
 .aviso-leave-active { transition: opacity 120ms ease; }
 .aviso-enter-from { opacity: 0; transform: translateY(-4px); }
 .aviso-leave-to { opacity: 0; }
-.cajon-enter-active { transition: transform 500ms var(--ease-drawer), opacity 300ms ease; }
-.cajon-leave-active { transition: transform 260ms var(--ease-drawer), opacity 200ms ease; }
-.cajon-enter-from, .cajon-leave-to { transform: translateX(100%); opacity: 0; }
+.previa-enter-active { transition: opacity 220ms var(--ease-enter); }
+.previa-leave-active { transition: opacity 140ms ease; }
+.previa-enter-active :deep(.previa) { transition: transform 220ms var(--ease-enter); }
+.previa-leave-active :deep(.previa) { transition: transform 140ms ease; }
+.previa-enter-from, .previa-leave-to { opacity: 0; }
+.previa-enter-from :deep(.previa), .previa-leave-to :deep(.previa) { transform: scale(0.97); }
 
 @media (prefers-reduced-motion: reduce) {
-  .vista-enter-active, .vista-leave-active, .panel-enter-active, .panel-leave-active, .cajon-enter-active, .cajon-leave-active,
+  .vista-enter-active, .vista-leave-active, .panel-enter-active, .panel-leave-active, .previa-enter-active :deep(.previa), .previa-leave-active :deep(.previa),
   .aviso-enter-active, .aviso-leave-active, .pos, .segmento button { transition: none; }
-  .vista-enter-from, .panel-enter-from, .aviso-enter-from, .cajon-enter-from, .cajon-leave-to { transform: none; }
+  .vista-enter-from, .panel-enter-from, .aviso-enter-from, .previa-enter-from :deep(.previa), .previa-leave-to :deep(.previa) { transform: none; }
 }
 </style>

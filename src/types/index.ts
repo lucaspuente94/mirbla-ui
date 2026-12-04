@@ -150,7 +150,33 @@ export interface CondicionesComerciales {
 export interface PrecioItem {
   itemId: number
   precioUnitario: number | null
-  incluirEnTotal: boolean
+  incluidoEnTotal: boolean
+}
+
+// ── Vista comercial (GET /comercial/cotizaciones/{id}) ─────
+export interface CondicionesOferta {
+  moneda: Moneda
+  ivaPct: number
+  formaPago: string | null
+  plazoEntregaDias: number | null
+  lugarEntrega: string | null
+  validezDias: number | null
+  condicionesGenerales: string | null
+  leyendaOc: string | null
+  notaComercial: string | null
+}
+
+export interface ItemComercial extends PrecioItem {
+  numeroDisplay: string | null
+  titulo: string
+  cantidad: number
+  relacion: string
+}
+
+export interface OfertaComercial extends CondicionesOferta {
+  cotizacionId: number
+  estado: EstadoCotizacion
+  items: ItemComercial[]
 }
 
 // ── Catálogo ───────────────────────────────────────────────
@@ -363,6 +389,18 @@ export interface CotizacionGuardada {
   id: number
   referenciaInterna: string
   revision: number
+  prNumero: string | null
+  fecha: string
+  ciudad: string | null
+  estado: EstadoCotizacion
+  tipoPropuesta: string | null
+  alcance: string | null
+  cliente: { id: number; razonSocial: string } | null
+  clienteFinal: { id: number; razonSocial: string } | null
+  proyecto: string | null
+  unidadPresion: string
+  unidadCaudal: string
+  creadoPor: { id: number; nombre: string } | null
   introGenerada: string
   textoPuenteGenerado: string
   garantiaIncluida: boolean

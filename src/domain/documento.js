@@ -72,6 +72,22 @@ function itemDelDocumento(guardado) {
   }
 }
 
+/** Cabecera con la forma del formulario del asistente, para quien abre la cotización sin haberla armado. */
+export function cabeceraGuardada(guardada) {
+  return {
+    items: [],
+    ciudad: guardada.ciudad ?? '',
+    fecha: guardada.fecha,
+    cliente: guardada.cliente?.razonSocial ?? '',
+    clienteFinal: guardada.clienteFinal?.razonSocial ?? '',
+    contacto: '',
+    prNumero: guardada.prNumero ?? '',
+    nombreProyecto: guardada.proyecto ?? '',
+    tipoPropuesta: guardada.tipoPropuesta ?? 'firme',
+    unidades: { presion: guardada.unidadPresion, caudal: guardada.unidadCaudal },
+  }
+}
+
 /** Documento de la vista previa: textos del servidor, datos de cabecera y precios del formulario. */
 export function construirCotizacionGuardada(guardada, form) {
   const items = guardada.items.map(itemDelDocumento)
