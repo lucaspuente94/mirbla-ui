@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, shallowRef, watch, nextTick } from 'vue'
 import { useCatalogoStore } from '@/stores/catalogo'
+import PlanillaNomenclador from '@/components/nomenclador/PlanillaNomenclador.vue'
 import type { NodoCatalogoApiDto } from '@/types'
 import {
   apiCrearTipo, apiActualizarTipo,
@@ -25,6 +26,7 @@ interface Plantilla {
   requiereBomba?: boolean; familiasPermitidas: string[]
   ejes: string[]; bloques: string[]
   camposAdicionales?: string
+  usaNomenclador: boolean
 }
 interface Familia { id: string; nombre: string; svgKey?: string; modelos: Modelo[]; parrafoEstandar: string[]; caracteristicasFijas: string[]; motorEstandar: string }
 interface FilaDesempeno { id: number; golpesPorMinuto: number; cabezalCodigo: string; caudalMinLh: number; caudalMaxLh: number; presionMaxBar: number }
@@ -71,6 +73,7 @@ const plantillas = computed<Plantilla[]>(() =>
     requiereBomba: !!p.requiereBomba,
     familiasPermitidas: p.familiasPermitidas ?? [],
     ejes: p.ejes ?? [], bloques: p.bloques ?? [],
+    usaNomenclador: !!p.usaNomenclador,
   }))
 )
 
@@ -1095,6 +1098,12 @@ function confirmarEliminar() {
             <span v-if="parrafosOk" class="ok-msg">✓ Guardado</span>
             <span v-if="errParrafos" class="err-msg">{{ errParrafos }}</span>
           </div>
+        </div>
+
+        <div v-if="activaPlantilla.usaNomenclador" class="detail-card">
+          <h3 class="detail-section-title">Nomenclador de sistemas (BT.0001)</h3>
+          <p class="field-label" style="margin-bottom:var(--space-3)">Las opciones de esta plantilla salen del nomenclador: posiciones, códigos, sub-códigos y el texto que cada uno agrega a la oferta.</p>
+          <PlanillaNomenclador embebida />
         </div>
 
         <!-- Ejes de variación con textos comerciales expandidos -->
