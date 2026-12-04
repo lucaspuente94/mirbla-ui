@@ -15,6 +15,7 @@ const secciones = (it: ItemGuardado) => it.bloques.filter((b) => b.incluido && b
     <dl class="datos">
       <div><dt>Cliente</dt><dd>{{ guardada.cliente?.razonSocial || '—' }}</dd></div>
       <div v-if="guardada.clienteFinal"><dt>Cliente final</dt><dd>{{ guardada.clienteFinal.razonSocial }}</dd></div>
+      <div v-if="guardada.contacto"><dt>Contacto (Atte.)</dt><dd>{{ guardada.contacto }}</dd></div>
       <div v-if="guardada.proyecto"><dt>Proyecto</dt><dd>{{ guardada.proyecto }}</dd></div>
       <div v-if="guardada.prNumero"><dt>N° P.R.</dt><dd>{{ guardada.prNumero }}</dd></div>
       <div><dt>Fecha</dt><dd>{{ formatFecha(guardada.fecha) }}</dd></div>
@@ -46,6 +47,9 @@ const secciones = (it: ItemGuardado) => it.bloques.filter((b) => b.incluido && b
             <span v-if="it.tag">TAG {{ it.tag }}</span>
           </p>
           <p v-if="it.detallePuntual" class="item-detalle">{{ it.detallePuntual }}</p>
+          <p v-if="it.correccionPedida != null" class="item-corregir">
+            <strong>A corregir</strong>{{ it.correccionPedida ? `: ${it.correccionPedida}` : '' }}
+          </p>
           <details v-if="secciones(it).length" class="item-secciones">
             <summary>{{ secciones(it).length }} secciones en la oferta</summary>
             <ul><li v-for="s in secciones(it)" :key="s">{{ s }}</li></ul>
@@ -62,6 +66,8 @@ const secciones = (it: ItemGuardado) => it.bloques.filter((b) => b.incluido && b
 </template>
 
 <style scoped>
+.item-corregir { margin: 6px 0 0; padding: 6px 10px; border-left: 3px solid var(--color-warning); border-radius: var(--radius-sm); background: var(--color-warning-light); font-size: var(--font-size-xs); }
+.item-corregir strong { color: var(--color-warning); }
 .resumen { display: flex; flex-direction: column; gap: var(--space-6); }
 .sub { font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-disabled); margin-bottom: var(--space-3); }
 .vacio { font-size: var(--font-size-sm); color: var(--color-text-secondary); }

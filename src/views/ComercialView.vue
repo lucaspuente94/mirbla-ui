@@ -11,10 +11,12 @@ import {
   apiGuardarPrecios,
   apiMarcarListaParaGenerar,
   apiDevolverATecnico,
+  apiGetPreciosSugeridos,
   apiGenerarPdfComercial,
 } from '@/api/comercial'
 import { apiGetCotizacionGuardada, apiGenerarPdfTecnico } from '@/api/cotizaciones'
-import type { CondicionesOferta, CotizacionGuardada, EstadoCotizacion, ItemComercial } from '@/types'
+import { formatFecha } from '@/domain/unidades.js'
+import type { CondicionesOferta, CotizacionGuardada, EstadoCotizacion, ItemComercial, PrecioSugerido } from '@/types'
 
 const router = useRouter()
 const id = Number(useRoute().params.id)
@@ -61,12 +63,29 @@ async function cargarOferta() {
   precios.value = items
 }
 
+// Referencia del último precio ofertado; nunca se completa sola.
+const sugeridos = ref<Record<number, PrecioSugerido>>({})
+
+async function cargarSugeridos() {
+  try {
+    sugeridos.value = Object.fromEntries((await apiGetPreciosSugeridos(id)).data.map((s) => [s.itemId, s]))
+  } catch {
+    sugeridos.value = {}
+  }
+}
+
+function usarSugerido(p: ItemComercial) {
+  p.precioUnitario = sugeridos.value[p.itemId].precio
+  programarGuardado()
+}
+
 async function cargar() {
   cargando.value = true
   errorCarga.value = ''
   try {
     const [{ data }] = await Promise.all([apiGetCotizacionGuardada(id), cargarOferta()])
     guardada.value = data
+    cargarSugeridos()
   } catch {
     errorCarga.value = 'No se pudo cargar la cotización.'
   } finally {
@@ -80,6 +99,7 @@ let temporizador: ReturnType<typeof setTimeout> | null = null
 let pendiente = false
 
 function programarGuardado() {
+  if (estado.value === 'generada') return
   pendiente = true
   if (temporizador) clearTimeout(temporizador)
   temporizador = setTimeout(guardar, 1200)
@@ -140,17 +160,34 @@ async function descargarPdf(tipo: 'tecnico' | 'comercial') {
 // ── Devolver a técnico ─────────────────────────────────────
 const devolviendo = ref(false)
 const motivo = ref('')
+const destino = ref<'autor' | 'todos'>('autor')
+const aCorregir = ref<Record<number, { marcado: boolean; nota: string }>>({})
 const errorDevolucion = ref('')
+
+function abrirDevolucion() {
+  aCorregir.value = Object.fromEntries(precios.value.map((p) => [p.itemId, { marcado: false, nota: '' }]))
+  devolviendo.value = true
+}
 
 async function confirmarDevolucion() {
   errorDevolucion.value = ''
   try {
-    await apiDevolverATecnico(id, motivo.value.trim())
+    await apiDevolverATecnico(id, {
+      motivo: motivo.value.trim(),
+      destino: destino.value,
+      items: precios.value
+        .filter((p) => aCorregir.value[p.itemId]?.marcado)
+        .map((p) => ({ itemId: p.itemId, nota: aCorregir.value[p.itemId].nota.trim() })),
+    })
     router.push('/cotizaciones')
-  } catch {
-    errorDevolucion.value = 'No se pudo devolver la cotización.'
+  } catch (e) {
+    errorDevolucion.value =
+      (e as { response?: { data?: { error?: string } } }).response?.data?.error ?? 'No se pudo devolver la cotización.'
   }
 }
+
+// Una oferta generada queda como se emitió: no se le cambian precios ni se devuelve.
+const emitida = computed(() => estado.value === 'generada')
 
 const documentoAbierto = ref(false)
 </script>
@@ -179,7 +216,7 @@ const documentoAbierto = ref(false)
             </Transition>
           </div>
           <div class="header-actions">
-            <button class="btn btn--ghost btn--warn" @click="devolviendo = true">Devolver a técnico</button>
+            <button v-if="!emitida" class="btn btn--ghost btn--warn" @click="abrirDevolucion">Devolver a técnico</button>
             <button v-if="puedeGenerarComercial" class="btn btn--primary" :disabled="pdfEnCurso === 'comercial'" @click="descargarPdf('comercial')">
               {{ pdfEnCurso === 'comercial' ? 'Generando…' : 'PDF comercial' }}
             </button>
@@ -208,7 +245,10 @@ const documentoAbierto = ref(false)
           </section>
 
           <!-- Oferta comercial -->
-          <section class="col col--comercial" aria-labelledby="t-comercial">
+          <section class="col col--comercial" :class="{ emitida }" :inert="emitida" aria-labelledby="t-comercial">
+            <p v-if="emitida" class="emitida-nota" role="note">
+              Oferta generada: queda como se emitió. Para cambiarla, creá una nueva revisión.
+            </p>
             <h2 id="t-comercial" class="col-title">Oferta comercial</h2>
 
             <div>
@@ -233,6 +273,15 @@ const documentoAbierto = ref(false)
                         v-model.number="p.precioUnitario" type="number" min="0" step="0.01" class="precio-input" placeholder="0,00"
                         :aria-label="`Precio unitario del ítem ${p.numeroDisplay}`" @input="programarGuardado"
                       />
+                      <Transition name="sugerido">
+                        <p v-if="sugeridos[p.itemId] && p.precioUnitario == null" class="sugerido">
+                          <span :title="`${sugeridos[p.itemId].referencia ?? ''} · ${sugeridos[p.itemId].cliente ?? 'sin cliente'}`">
+                            Último: {{ sugeridos[p.itemId].moneda }} {{ importe(sugeridos[p.itemId].precio) }}
+                            · {{ sugeridos[p.itemId].cliente ?? 'sin cliente' }} · {{ formatFecha(sugeridos[p.itemId].fecha) }}
+                          </span>
+                          <button type="button" class="sugerido-usar" @click="usarSugerido(p)">Usar</button>
+                        </p>
+                      </Transition>
                     </td>
                     <td class="num">
                       <input v-model="p.incluidoEnTotal" type="checkbox" :aria-label="`Sumar el ítem ${p.numeroDisplay} al total`" @change="programarGuardado" />
@@ -309,8 +358,38 @@ const documentoAbierto = ref(false)
       <div v-if="devolviendo" class="modal-fondo" @click.self="devolviendo = false" @keydown.esc="devolviendo = false">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="t-devolver">
           <h3 id="t-devolver" class="modal-title">Devolver a técnico</h3>
-          <p class="modal-desc">El técnico verá este motivo al retomar la cotización.</p>
-          <textarea v-model="motivo" class="field-input field-textarea" rows="4" placeholder="Qué hay que revisar…" aria-label="Motivo de la devolución"></textarea>
+          <p class="modal-desc">Quien la corrija va a ver el motivo y los ítems que marques.</p>
+
+          <fieldset class="destino">
+            <legend class="campo-l">¿A quién se la derivás?</legend>
+            <label class="destino-op" :class="{ activo: destino === 'autor' }">
+              <input v-model="destino" type="radio" value="autor" />
+              <span><strong>{{ guardada?.creadoPor?.nombre ?? 'Quien la armó' }}</strong><small>La armó; le vuelve a esa persona.</small></span>
+            </label>
+            <label class="destino-op" :class="{ activo: destino === 'todos' }">
+              <input v-model="destino" type="radio" value="todos" />
+              <span><strong>Cualquier técnico</strong><small>Queda disponible y la toma el primero que pueda.</small></span>
+            </label>
+          </fieldset>
+
+          <label class="campo-l" for="motivo-dev">Motivo</label>
+          <textarea id="motivo-dev" v-model="motivo" class="field-input field-textarea" rows="3" placeholder="Qué hay que revisar…"></textarea>
+
+          <div v-if="precios.length">
+            <p class="campo-l">Ítems a corregir <span class="opcional">opcional</span></p>
+            <ul class="corregir">
+              <li v-for="p in precios" :key="p.itemId" :class="{ marcado: aCorregir[p.itemId]?.marcado }">
+                <label class="corregir-item">
+                  <input v-model="aCorregir[p.itemId].marcado" type="checkbox" />
+                  <span><b>Ítem {{ p.numeroDisplay }}</b> {{ p.titulo }}</span>
+                </label>
+                <input
+                  v-if="aCorregir[p.itemId]?.marcado" v-model="aCorregir[p.itemId].nota" type="text" class="field-input corregir-nota"
+                  placeholder="Qué hay que cambiar en este ítem" :aria-label="`Qué corregir en el ítem ${p.numeroDisplay}`"
+                />
+              </li>
+            </ul>
+          </div>
           <p v-if="errorDevolucion" class="falta" role="alert">{{ errorDevolucion }}</p>
           <div class="modal-actions">
             <button class="btn btn--ghost" @click="devolviendo = false">Cancelar</button>
@@ -356,6 +435,15 @@ const documentoAbierto = ref(false)
 .precios .num { text-align: right; }
 .item-num-sm { font-family: var(--font-mono); font-size: var(--font-size-xs); font-weight: 700; color: var(--color-primary); }
 .precio-input { width: 120px; padding: 5px 8px; border: 1px solid var(--color-neutral-300); border-radius: var(--radius-sm); font-size: var(--font-size-sm); font-family: var(--font-mono); text-align: right; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.sugerido { display: flex; justify-content: flex-end; align-items: baseline; gap: 6px; margin: 4px 0 0; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.sugerido span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sugerido-usar { padding: 1px 8px; border: 1px solid var(--color-primary); border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: 700; color: var(--color-primary); transition: background 200ms ease, color 200ms ease, transform 120ms var(--ease-enter); }
+.sugerido-usar:hover { background: var(--color-primary); color: #fff; }
+.sugerido-usar:active { transform: scale(0.96); }
+.sugerido-enter-active { transition: opacity 200ms var(--ease-enter), transform 200ms var(--ease-enter); }
+.sugerido-leave-active { transition: opacity 120ms ease-out; }
+.sugerido-enter-from { opacity: 0; transform: translateY(-3px); }
+.sugerido-leave-to { opacity: 0; }
 .precio-input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
 .subtotal { font-family: var(--font-mono); font-weight: 700; color: var(--color-primary); }
 .na { color: var(--color-text-disabled); }
@@ -376,8 +464,30 @@ const documentoAbierto = ref(false)
 
 /* Modal */
 .modal-fondo { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(22, 27, 38, 0.5); }
-.modal { width: min(480px, calc(100vw - 32px)); padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); background: var(--color-surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-xl); }
+.modal { width: min(560px, calc(100vw - 32px)); padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); background: var(--color-surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-xl); }
+.emitida-nota { margin: 0 0 var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--color-neutral-100); font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-secondary); }
+.col--comercial.emitida :is(input, select, textarea) { background: var(--color-neutral-50); color: var(--color-text-secondary); }
+.modal { max-height: calc(100vh - 48px); overflow-y: auto; }
 .modal-title { font-size: var(--font-size-lg); font-weight: 700; }
+.campo-l { margin: 0 0 6px; padding: 0; font-size: var(--font-size-xs); font-weight: 700; color: var(--color-text-secondary); }
+.opcional { font-weight: 500; }
+.destino { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
+.destino legend { grid-column: 1 / -1; }
+.destino-op { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--color-neutral-200); border-radius: var(--radius-md); cursor: pointer; transition: border-color 200ms ease, background 200ms ease, transform 120ms var(--ease-enter); }
+.destino-op:active { transform: scale(0.98); }
+.destino-op.activo { border-color: var(--color-primary); background: var(--color-neutral-50); }
+.destino-op input { margin-top: 3px; }
+.destino-op strong { display: block; font-size: var(--font-size-sm); }
+.destino-op small { display: block; font-size: var(--font-size-xs); color: var(--color-text-secondary); line-height: 1.35; }
+.corregir { margin: 0; padding: 0; list-style: none; border: 1px solid var(--color-neutral-200); border-radius: var(--radius-md); max-height: 220px; overflow-y: auto; }
+.corregir li { padding: 8px 12px; border-bottom: 1px solid var(--color-neutral-100); transition: background 200ms ease; }
+.corregir li:last-child { border-bottom: 0; }
+.corregir li.marcado { background: var(--color-warning-light); }
+.corregir-item { display: flex; align-items: flex-start; gap: 8px; font-size: var(--font-size-sm); cursor: pointer; }
+.corregir-item input { margin-top: 3px; }
+.corregir-item b { font-family: var(--font-mono); font-weight: 700; margin-right: 4px; }
+.corregir-nota { width: 100%; margin-top: 6px; animation: nota-entra 200ms var(--ease-enter); }
+@keyframes nota-entra { from { opacity: 0; transform: translateY(-4px); } }
 .modal-desc { font-size: var(--font-size-sm); color: var(--color-text-secondary); margin-top: calc(-1 * var(--space-2)); }
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-3); }
 
@@ -402,7 +512,10 @@ const documentoAbierto = ref(false)
   .col--tecnica { border-right: none; border-bottom: 1px solid var(--color-neutral-200); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .modal-enter-active .modal, .modal-leave-active .modal { transition: none; }
+  .modal-enter-active .modal, .modal-leave-active .modal, .destino-op, .corregir li { transition: none; }
+  .corregir-nota { animation: none; }
+  .sugerido-enter-active, .sugerido-usar { transition: none; }
+  .sugerido-enter-from { transform: none; }
   .aviso-enter-from, .modal-enter-from .modal, .modal-leave-to .modal { transform: none; }
 }
 </style>

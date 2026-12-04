@@ -62,6 +62,8 @@ export interface CotizacionResumen {
   itemsCount: number
   actualizadoAt: string
   motivoDevolucion: string | null
+  /** Técnico que la tiene para corregir; null si quedó para que la tome cualquiera. */
+  asignadoA: { id: number; nombre: string } | null
 }
 
 export interface ItemCotizacion {
@@ -390,6 +392,8 @@ export interface ItemGuardado {
   opciones: Record<string, string>
   campos: Record<string, unknown>
   bloques: SeccionGuardada[]
+  /** Lo que Comercial pidió corregir: null si no marcó el ítem, vacío si lo marcó sin nota. */
+  correccionPedida: string | null
 }
 
 export interface CotizacionGuardada {
@@ -404,10 +408,14 @@ export interface CotizacionGuardada {
   alcance: string | null
   cliente: { id: number; razonSocial: string } | null
   clienteFinal: { id: number; razonSocial: string } | null
+  contacto: string | null
   proyecto: string | null
   unidadPresion: string
   unidadCaudal: string
   creadoPor: { id: number; nombre: string } | null
+  asignadoA: { id: number; nombre: string } | null
+  esEditable: boolean
+  garantiaManual: boolean
   motivoDevolucion: string | null
   introGenerada: string
   textoPuenteGenerado: string
@@ -415,6 +423,67 @@ export interface CotizacionGuardada {
   condiciones: Array<{ parametroId: string; valor: unknown; observacion?: string; parametro: string; valorTexto: string }>
   items: ItemGuardado[]
   notas: Array<{ id: number; tipo: string | null; origen: string | null; notaBibliotecaId: number | null; texto: string; orden: number }>
+}
+
+export interface EventoHistorial {
+  evento: 'creacion' | 'cambio_estado' | 'devolucion' | 'toma' | 'modificacion' | string
+  estadoAnterior: EstadoCotizacion | null
+  estadoNuevo: EstadoCotizacion | null
+  usuario: string | null
+  detalle: { motivo?: string; destino?: string; items?: string[]; comentario?: string }
+  fecha: string
+}
+
+export interface PrecioSugerido {
+  itemId: number
+  precio: number
+  moneda: string
+  cliente: string | null
+  fecha: string
+  referencia: string | null
+}
+
+export interface FilaDashboard {
+  id: number
+  referencia: string | null
+  cliente: string | null
+  proyecto: string | null
+  estado: EstadoCotizacion
+  nota: string | null
+  dias: number
+}
+
+export interface Dashboard {
+  tecnico: {
+    paraCorregir: FilaDashboard[]
+    borradores: FilaDashboard[]
+    enviadasMes: number
+    devueltasMes: number
+    horasArmado: number | null
+  } | null
+  comercial: {
+    pendientes: FilaDashboard[]
+    enProceso: number
+    listas: number
+    montoMes: Array<{ moneda: string; total: number; ofertas: number }>
+    horasCiclo: number | null
+    porVencer: FilaDashboard[]
+  } | null
+  general: {
+    porEstado: Partial<Record<EstadoCotizacion, number>>
+    horasTecnico: number | null
+    horasComercial: number | null
+    horasTotal: number | null
+    productos: Array<{ nombre: string; cantidad: number }>
+    clientes: Array<{ nombre: string; cantidad: number }>
+    devoluciones: Array<{ tecnico: string; enviadas: number; devueltas: number }>
+    motivos: Array<{ cotizacionId: number; referencia: string | null; motivo: string | null; fecha: string }>
+  } | null
+}
+
+export interface CorreccionItem {
+  itemId: number
+  nota: string
 }
 
 export interface PdfResponse {

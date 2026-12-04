@@ -5,6 +5,7 @@ import type {
   CotizacionDetalle,
   CotizacionGuardada,
   EncabezadoCotizacion,
+  EventoHistorial,
   Paginated,
   PdfResponse,
 } from '@/types'
@@ -84,6 +85,15 @@ export function apiEnviarAComercial(id: number) {
 
 export function apiReenviarAComercial(id: number) {
   return http.post(`/cotizaciones/${id}/reenviar`)
+}
+
+/** Un técnico toma una cotización devuelta que quedó sin destinatario. */
+export function apiTomarCotizacion(id: number) {
+  return http.post<CotizacionGuardada>(`/cotizaciones/${id}/tomar`)
+}
+
+export function apiGetHistorial(id: number) {
+  return http.get<EventoHistorial[]>(`/cotizaciones/${id}/historial`)
 }
 
 // ── Duplicar / revisión ────────────────────────────────────

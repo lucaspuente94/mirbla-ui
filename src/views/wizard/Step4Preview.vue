@@ -6,7 +6,7 @@ import PdfDocument from '@/components/pdf/PdfDocument.vue'
 import WizardFooter from '@/components/wizard/WizardFooter.vue'
 import { useBorradores } from '@/composables/useBorradores.js'
 import { moneda } from '@/domain/unidades.js'
-import { apiEnviarAComercial, apiGenerarPdfTecnico } from '@/api/cotizaciones.ts'
+import { apiEnviarAComercial, apiReenviarAComercial, apiGenerarPdfTecnico } from '@/api/cotizaciones.ts'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
@@ -58,12 +58,14 @@ async function descargarPDF() {
 }
 
 // Envío al backend + redirect al detalle
+const esReenvio = computed(() => form.retomada?.estado === 'en_revision')
+
 async function enviarAComercial() {
   if (!form.cotizacionId) return
   const idParaRedirigir = form.cotizacionId
   envioState.value = 'loading'
   try {
-    await apiEnviarAComercial(idParaRedirigir)
+    await (esReenvio.value ? apiReenviarAComercial(idParaRedirigir) : apiEnviarAComercial(idParaRedirigir))
     if (form.borradorId) quitar(form.borradorId)
     resetWizard()
     router.push(`/cotizaciones/${idParaRedirigir}`)
@@ -158,7 +160,7 @@ function volverAlInicio() {
             </button>
             <button v-else key="env-idle" class="btn btn--accent" @click="enviarAComercial">
               <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M17 3L3 9l5 3 2 5 7-14z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-              Enviar a Comercial
+              {{ esReenvio ? 'Reenviar a Comercial' : 'Enviar a Comercial' }}
             </button>
           </Transition>
         </template>

@@ -69,8 +69,10 @@ watch(filtroEstado, () => irAPagina(0))
 const abreComercial = (c: CotizacionResumen) => puedeCotizar.value && tieneOfertaComercial(c.estado)
 const esperaAlUsuario = (c: CotizacionResumen) => {
   const sector = ESTADOS[c.estado].sector
-  return (sector === 'comercial' && authStore.esComercial) || (sector === 'tecnico' && authStore.esTecnico && c.esEditable)
+  return (sector === 'comercial' && authStore.esComercial) || (sector === 'tecnico' && authStore.esTecnico && (c.esEditable || sinTomar(c)))
 }
+
+const sinTomar = (c: CotizacionResumen) => c.estado === 'en_revision' && !c.asignadoA
 
 function hace(iso: string) {
   const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
@@ -158,7 +160,9 @@ async function duplicar(c: CotizacionResumen) {
               </td>
               <td>
                 <EstadoSector :estado="c.estado" />
-                <span v-if="c.motivoDevolucion" class="motivo" :title="c.motivoDevolucion">Devuelta: {{ c.motivoDevolucion }}</span>
+                <span v-if="c.motivoDevolucion" class="motivo" :title="c.motivoDevolucion">
+                  {{ c.asignadoA ? `Para ${c.asignadoA.nombre}` : 'Sin tomar' }}: {{ c.motivoDevolucion }}
+                </span>
               </td>
               <td class="num mono">{{ c.itemsCount }}</td>
               <td>{{ c.creadoPor?.nombre ?? '—' }}</td>

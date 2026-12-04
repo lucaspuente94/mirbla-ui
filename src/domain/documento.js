@@ -80,7 +80,7 @@ export function cabeceraGuardada(guardada) {
     fecha: guardada.fecha,
     cliente: guardada.cliente?.razonSocial ?? '',
     clienteFinal: guardada.clienteFinal?.razonSocial ?? '',
-    contacto: '',
+    contacto: guardada.contacto ?? '',
     prNumero: guardada.prNumero ?? '',
     nombreProyecto: guardada.proyecto ?? '',
     tipoPropuesta: guardada.tipoPropuesta ?? 'firme',

@@ -1,7 +1,7 @@
 import { reactive, shallowRef, readonly, computed, watchEffect } from 'vue'
 import { numerarItems } from '@/domain/numeracion.js'
 import { resolverCondiciones, resolverEquipos } from '@/domain/cotizacion.js'
-import { construirCotizacionGuardada, itemDesdeGuardado, relacionGuardada } from '@/domain/documento.js'
+import { cabeceraGuardada, construirCotizacionGuardada, itemDesdeGuardado, relacionGuardada } from '@/domain/documento.js'
 import { procesoParaBomba } from '@/data/catalogo/parametros.js'
 import { COMERCIAL_DEFAULT } from '@/data/textos.js'
 import { apiResolverItem } from '@/api/resolucion'
@@ -33,6 +33,8 @@ function formInicial() {
     basadaEnId: null,
     revisionDeId: null,
     guardandoEnBackend: false,
+    // Cotización guardada que se abrió para seguir editándola: su estado y lo que pidió Comercial.
+    retomada: null,
 
     tipoPropuesta: 'firme',
     cliente: '',
@@ -131,10 +133,11 @@ function buildEncabezadoPayload(form) {
   return {
     clienteId: form.clienteId ?? null,
     clienteFinalId: form.clienteFinalId ?? null,
-    proyecto: form.nombreProyecto || undefined,
-    prNumero: form.prNumero || undefined,
+    contacto: form.contacto ?? '',
+    proyecto: form.nombreProyecto ?? '',
+    prNumero: form.prNumero ?? '',
     fecha: form.fecha,
-    ciudad: form.ciudad || undefined,
+    ciudad: form.ciudad ?? '',
     tipoPropuesta: form.tipoPropuesta,
     alcance: alcanceDe(form),
     garantiaIncluida: form.garantiaIncluida ?? true,
@@ -319,6 +322,43 @@ function resetWizard() {
   Object.assign(_form, formInicial())
 }
 
+function notaDesdeGuardada(n) {
+  const deBiblioteca = n.origen === 'biblioteca' && n.notaBibliotecaId
+  return {
+    id: deBiblioteca ? `bk-${n.notaBibliotecaId}` : `n-${n.id}`,
+    origen: deBiblioteca ? 'biblioteca' : 'propia',
+    texto: n.texto,
+    tipo: n.tipo ?? 'aclaracion',
+  }
+}
+
+/** Abre en el asistente una cotización guardada, en el paso de ítems, para seguir editándola. */
+async function retomar(id) {
+  resetWizard()
+  const { data } = await apiGetCotizacionGuardada(id)
+  Object.assign(_form, cabeceraGuardada(data), {
+    cotizacionId: data.id,
+    clienteId: data.cliente?.id ?? null,
+    clienteFinalId: data.clienteFinal?.id ?? null,
+    refInterna: data.referenciaInterna ?? '',
+    revision: data.revision > 1 ? `rev${data.revision}` : '',
+    condiciones: data.condiciones ?? [],
+    garantiaIncluida: data.garantiaIncluida,
+    garantiaManual: data.garantiaManual,
+    items: data.items.map(itemDesdeGuardado),
+    notas: data.notas.map(notaDesdeGuardada),
+    comercial: { ..._form.comercial, incluir: data.alcance === 'tecnica_y_comercial' },
+    retomada: {
+      estado: data.estado,
+      motivo: data.motivoDevolucion,
+      items: data.items
+        .filter((it) => it.correccionPedida != null)
+        .map((it) => ({ numero: it.numeroDisplay, nota: it.correccionPedida })),
+    },
+  })
+  goToStep(3)
+}
+
 function cargarEnForm(datos) {
   Object.assign(_form, JSON.parse(JSON.stringify(datos)))
 }
@@ -349,6 +389,7 @@ export function useWizard() {
     prevStep: () => goToStep(_step.value - 1),
     goToStep,
     resetWizard,
+    retomar,
     cargarEnForm,
   }
 }

@@ -32,6 +32,12 @@ const routes: RouteRecordRaw[] = [
     meta: { roles: ['TECNICO', 'ADMIN'] },
   },
   {
+    path: '/cotizaciones/:id(\\d+)/editar',
+    name: 'cotizacion-editar',
+    component: () => import('@/views/CotizacionNuevaView.vue'),
+    meta: { roles: ['TECNICO', 'ADMIN'] },
+  },
+  {
     path: '/cotizaciones/:id',
     name: 'cotizacion-detalle',
     component: () => import('@/views/CotizacionDetalleView.vue'),

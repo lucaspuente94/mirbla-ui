@@ -56,7 +56,8 @@ export const useCatalogoStore = defineStore('catalogo', () => {
       arbol.value = resArbol.data
       ejes.value = resEjes.data
       bloques.value = resBloques.data
-      plantillas.value = resPlantillas.data
+      // Los datos que el producto pide al cotizar (días, años…) vienen dentro de camposAdicionales.
+      plantillas.value = resPlantillas.data.map((p) => ({ ...p, campos: (p as { camposAdicionales?: { campos?: unknown[] } }).camposAdicionales?.campos ?? [] }))
       familias.value = resFamilias.data
       nodos.value = resNodos.data
       opcionesSistema.value = resOpciones.data

@@ -1,8 +1,13 @@
 import http from './http'
-import type { CondicionesOferta, OfertaComercial, PdfResponse, PrecioItem } from '@/types'
+import type { CondicionesOferta, CorreccionItem, OfertaComercial, PdfResponse, PrecioItem, PrecioSugerido } from '@/types'
 
 export function apiGetCotizacionComercial(id: number) {
   return http.get<OfertaComercial>(`/comercial/cotizaciones/${id}`)
+}
+
+/** Último precio ofertado para la misma configuración de cada ítem. */
+export function apiGetPreciosSugeridos(id: number) {
+  return http.get<PrecioSugerido[]>(`/comercial/cotizaciones/${id}/sugerencias`)
 }
 
 export function apiGuardarCondicionesComerciales(id: number, condiciones: CondicionesOferta) {
@@ -17,8 +22,11 @@ export function apiMarcarListaParaGenerar(id: number) {
   return http.post(`/comercial/cotizaciones/${id}/lista`)
 }
 
-export function apiDevolverATecnico(id: number, motivo: string) {
-  return http.post(`/comercial/cotizaciones/${id}/devolver`, { motivo })
+export function apiDevolverATecnico(
+  id: number,
+  devolucion: { motivo: string; destino: 'autor' | 'todos'; items: CorreccionItem[] },
+) {
+  return http.post(`/comercial/cotizaciones/${id}/devolver`, devolucion)
 }
 
 export function apiGenerarPdfComercial(id: number) {

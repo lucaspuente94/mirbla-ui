@@ -6,14 +6,14 @@ import EstadoSector from '@/components/cotizacion/EstadoSector.vue'
 import RecorridoEstado from '@/components/cotizacion/RecorridoEstado.vue'
 import ResumenTecnico from '@/components/cotizacion/ResumenTecnico.vue'
 import DocumentoHoja from '@/components/cotizacion/DocumentoHoja.vue'
+import HistorialCotizacion from '@/components/cotizacion/HistorialCotizacion.vue'
 import { useAuthStore } from '@/stores/auth'
 import {
   apiGetCotizacionGuardada,
   apiEnviarAComercial,
   apiReenviarAComercial,
   apiGenerarPdfTecnico,
-  apiDuplicarCotizacion,
-  apiNuevaRevision,
+  apiTomarCotizacion,
 } from '@/api/cotizaciones'
 import { tieneOfertaComercial } from '@/domain/estados'
 import type { CotizacionGuardada } from '@/types'
@@ -26,12 +26,15 @@ const guardada = shallowRef<CotizacionGuardada | null>(null)
 const cargando = ref(true)
 const errorCarga = ref('')
 const aviso = ref('')
-const enCurso = ref<'pdf' | 'envio' | 'duplicado' | 'revision' | null>(null)
+const enCurso = ref<'pdf' | 'envio' | 'toma' | null>(null)
+const historial = ref<InstanceType<typeof HistorialCotizacion> | null>(null)
 const documentoAbierto = ref(false)
 
 const puedeArmar = computed(() => authStore.esTecnico || authStore.esAdmin)
 const puedeCotizar = computed(() => authStore.esComercial || authStore.esAdmin)
 const estado = computed(() => guardada.value!.estado)
+const sinTomar = computed(() => estado.value === 'en_revision' && !guardada.value!.asignadoA)
+const aCorregir = computed(() => guardada.value!.items.filter((it) => it.correccionPedida != null))
 
 async function cargar() {
   cargando.value = true
@@ -67,16 +70,13 @@ const enviar = () =>
   hacer('envio', 'No se pudo enviar a Comercial.', async () => {
     await (estado.value === 'en_revision' ? apiReenviarAComercial(id) : apiEnviarAComercial(id))
     await cargar()
+    historial.value?.cargar()
   })
 
-const duplicar = () =>
-  hacer('duplicado', 'No se pudo duplicar la cotización.', async () => {
-    router.push(`/cotizaciones/${(await apiDuplicarCotizacion(id)).data.id}`)
-  })
-
-const nuevaRevision = () =>
-  hacer('revision', 'No se pudo crear la revisión.', async () => {
-    router.push(`/cotizaciones/${(await apiNuevaRevision(id)).data.id}`)
+const tomar = () =>
+  hacer('toma', 'No se pudo tomar la cotización.', async () => {
+    guardada.value = (await apiTomarCotizacion(id)).data
+    historial.value?.cargar()
   })
 </script>
 
@@ -98,18 +98,17 @@ const nuevaRevision = () =>
             <EstadoSector :estado="estado" />
           </div>
           <div class="header-actions">
-            <button v-if="puedeArmar" class="btn btn--ghost" :disabled="enCurso === 'duplicado'" @click="duplicar">
-              {{ enCurso === 'duplicado' ? 'Duplicando…' : 'Duplicar' }}
-            </button>
-            <button
-              v-if="puedeArmar && (estado === 'generada' || estado === 'lista_para_generar')"
-              class="btn btn--ghost" :disabled="enCurso === 'revision'" @click="nuevaRevision"
-            >{{ enCurso === 'revision' ? 'Creando…' : 'Nueva revisión' }}</button>
             <button v-if="puedeCotizar && tieneOfertaComercial(estado)" class="btn btn--primary" @click="router.push(`/comercial/${id}`)">
               Cotización comercial
             </button>
+            <button v-if="puedeArmar && sinTomar" class="btn btn--primary" :disabled="enCurso === 'toma'" @click="tomar">
+              {{ enCurso === 'toma' ? 'Tomando…' : 'Tomar para corregir' }}
+            </button>
+            <button v-if="guardada.esEditable" class="btn btn--primary" @click="router.push(`/cotizaciones/${id}/editar`)">
+              {{ estado === 'en_revision' ? 'Corregir' : 'Seguir editando' }}
+            </button>
             <button
-              v-if="puedeArmar && (estado === 'borrador_tecnico' || estado === 'en_revision')"
+              v-if="guardada.esEditable"
               class="btn btn--accent" :disabled="enCurso === 'envio' || !guardada.items.length"
               :title="guardada.items.length ? '' : 'Agregá al menos un ítem antes de enviarla'" @click="enviar"
             >{{ enCurso === 'envio' ? 'Enviando…' : estado === 'en_revision' ? 'Reenviar a Comercial' : 'Enviar a Comercial' }}</button>
@@ -126,7 +125,15 @@ const nuevaRevision = () =>
           <div class="columna">
             <div v-if="guardada.motivoDevolucion" class="devolucion" role="note">
               <strong>Comercial la devolvió para corregir</strong>
+              <span class="devolucion-para">
+                {{ guardada.asignadoA ? `La tiene ${guardada.asignadoA.nombre}` : 'Para cualquier técnico · todavía nadie la tomó' }}
+              </span>
               <p>{{ guardada.motivoDevolucion }}</p>
+              <ul v-if="aCorregir.length" class="devolucion-items">
+                <li v-for="it in aCorregir" :key="it.id">
+                  <b>Ítem {{ it.numeroDisplay }}</b>{{ it.correccionPedida ? ` — ${it.correccionPedida}` : '' }}
+                </li>
+              </ul>
             </div>
 
             <section class="tarjeta" aria-labelledby="t-oferta">
@@ -140,6 +147,11 @@ const nuevaRevision = () =>
                 </div>
               </div>
               <ResumenTecnico :guardada="guardada" />
+            </section>
+
+            <section class="tarjeta" aria-labelledby="t-historial">
+              <div class="tarjeta-cab"><h2 id="t-historial" class="tarjeta-titulo">Historial</h2></div>
+              <HistorialCotizacion ref="historial" :cotizacion-id="id" />
             </section>
           </div>
         </div>
@@ -167,6 +179,9 @@ const nuevaRevision = () =>
 .devolucion { padding: var(--space-4); border: 1px solid var(--color-warning); border-left-width: 4px; border-radius: var(--radius-md); background: var(--color-warning-light); font-size: var(--font-size-sm); animation: entrar 260ms var(--ease-enter) backwards; }
 .devolucion strong { color: var(--color-warning); }
 .devolucion p { margin: 4px 0 0; white-space: pre-line; }
+.devolucion-para { margin-left: 8px; font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-secondary); }
+.devolucion-items { margin: 8px 0 0; padding-left: 18px; }
+.devolucion-items b { font-family: var(--font-mono); }
 .tarjeta { padding: var(--space-6); background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); animation: entrar 260ms var(--ease-enter) backwards; }
 .tarjeta-cab { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-5); padding-bottom: var(--space-3); border-bottom: 2px solid var(--color-accent); }
 .tarjeta-titulo { font-size: var(--font-size-base); font-weight: 700; color: var(--color-primary); }

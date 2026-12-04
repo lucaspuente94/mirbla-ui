@@ -1,6 +1,6 @@
 <script setup>
-import { shallowRef, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { shallowRef, computed, onMounted } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import WizardResumen from '@/components/wizard/WizardResumen.vue'
 import { useWizard } from '@/composables/useWizard.js'
 import { useSesion } from '@/composables/useSesion.js'
@@ -11,14 +11,33 @@ import Step3Items from './Step3Items.vue'
 import Step4Preview from './Step4Preview.vue'
 
 const router = useRouter()
-const { step, totalSteps, form, resetWizard } = useWizard()
+const { step, totalSteps, form, resetWizard, retomar } = useWizard()
 const { usuario } = useSesion()
 const { guardar } = useBorradores()
 
 const STEPS = ['Origen', 'Encabezado y proceso', 'Ítems', 'Documento']
 
 const hayContenido = computed(() => Boolean(form.cliente || form.items.length))
-const titulo = computed(() => (form.borradorId ? `Borrador · ${form.refInterna || 'sin referencia'}` : 'Nueva cotización'))
+const titulo = computed(() => {
+  if (form.retomada) return `${form.retomada.estado === 'en_revision' ? 'Corrigiendo' : 'Editando'} · ${form.refInterna}`
+  return form.borradorId ? `Borrador · ${form.refInterna || 'sin referencia'}` : 'Nueva cotización'
+})
+
+const idAEditar = Number(useRoute().params.id) || null
+const errorRetomar = shallowRef('')
+
+onMounted(async () => {
+  if (!idAEditar) {
+    // Quedó abierta una cotización guardada: "nueva" arranca de cero.
+    if (form.retomada) resetWizard()
+    return
+  }
+  try {
+    await retomar(idAEditar)
+  } catch {
+    errorRetomar.value = 'No se pudo abrir la cotización.'
+  }
+})
 const guardadoHora = shallowRef('')
 let timerGuardado = 0
 
@@ -32,9 +51,10 @@ function guardarBorrador() {
 
 // Salir sin perder lo cargado: si hay algo, queda como borrador del usuario.
 function backToDashboard() {
-  if (hayContenido.value) guardar(form, usuario.value)
+  // Una cotización retomada ya vive en el servidor: no se guarda como borrador local.
+  if (hayContenido.value && !idAEditar) guardar(form, usuario.value)
   resetWizard()
-  router.push('/')
+  router.push(idAEditar ? `/cotizaciones/${idAEditar}` : '/')
 }
 </script>
 
@@ -48,7 +68,7 @@ function backToDashboard() {
       <span class="topbar-sep" aria-hidden="true"></span>
       <span class="wizard-title">{{ titulo }}</span>
 
-      <div v-if="step > 1" class="topbar-guardar">
+      <div v-if="step > 1 && !form.retomada" class="topbar-guardar">
         <Transition name="fade" mode="out-in">
           <span v-if="guardadoHora" key="ok" class="guardado-ok">Guardado {{ guardadoHora }}</span>
           <button v-else key="btn" class="btn-guardar" :disabled="!hayContenido" @click="guardarBorrador">Guardar borrador</button>
@@ -60,6 +80,14 @@ function backToDashboard() {
         <span class="progress-track" aria-hidden="true"><span class="progress-fill" :style="{ transform: `scaleX(${step / totalSteps})` }"></span></span>
       </div>
     </header>
+
+    <p v-if="errorRetomar" class="pedido pedido--error" role="alert">{{ errorRetomar }}</p>
+    <div v-else-if="form.retomada?.motivo" class="pedido" role="note">
+      <strong>Comercial pidió corregir:</strong> {{ form.retomada.motivo }}
+      <ul v-if="form.retomada.items.length">
+        <li v-for="it in form.retomada.items" :key="it.numero"><b>Ítem {{ it.numero }}</b>{{ it.nota ? ` — ${it.nota}` : '' }}</li>
+      </ul>
+    </div>
 
     <div class="wizard-main">
       <WizardResumen />
@@ -99,6 +127,14 @@ function backToDashboard() {
 .progress-label strong { color: #fff; font-weight: 600; }
 .progress-track { width: 220px; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.12); overflow: hidden; display: block; }
 .progress-fill { display: block; height: 100%; width: 100%; background: var(--color-accent); transform-origin: left; transition: transform 400ms var(--ease-move); }
+
+.pedido { margin: 0; padding: var(--space-3) var(--space-6); background: var(--color-warning-light); border-bottom: 1px solid var(--color-warning); font-size: var(--font-size-sm); animation: pedido-entra 260ms var(--ease-enter); }
+.pedido strong { color: var(--color-warning); }
+.pedido ul { margin: 4px 0 0; padding-left: 18px; font-size: var(--font-size-xs); }
+.pedido b { font-family: var(--font-mono); }
+.pedido--error { background: var(--color-error-light); border-color: var(--color-error); color: var(--color-error); font-weight: 600; }
+@keyframes pedido-entra { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .pedido { animation: none; } }
 
 .wizard-main { flex: 1; display: flex; align-items: stretch; }
 .wizard-body { flex: 1; min-width: 0; display: flex; flex-direction: column; }

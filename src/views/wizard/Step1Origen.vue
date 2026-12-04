@@ -70,6 +70,7 @@ async function handleNext() {
         prNumero: data.prNumero ?? '1433',
         revision: data.revision > 1 ? `rev${data.revision}` : '',
         nombreProyecto: data.proyecto ?? '',
+        contacto: data.contacto ?? '',
         ciudad: data.ciudad ?? 'Haedo',
         fecha: new Date().toISOString().slice(0, 10),
         unidades: { presion: data.unidadPresion ?? 'bar', caudal: data.unidadCaudal ?? 'lh' },
