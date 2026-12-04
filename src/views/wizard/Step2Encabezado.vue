@@ -21,7 +21,7 @@ onMounted(async () => {
   try {
     cargandoClientes.value = true
     const { data } = await apiListarClientes()
-    clientes.value = data ?? []
+    clientes.value = (data ?? []).map((c) => ({ ...c, nombre: c.razonSocial }))
   } catch {
     errorClientes.value = true
     clientes.value = []

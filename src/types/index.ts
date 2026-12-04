@@ -324,6 +324,53 @@ export interface CambioNomenclador {
 }
 
 // ── PDF ───────────────────────────────────────────────────
+// ── Cotización guardada (GET /cotizaciones/{id}) ───────────
+export interface SeccionGuardada {
+  id: number
+  bloqueId: string
+  titulo: string | null
+  orden: number
+  incluido: boolean
+  /** JSON con { parrafos, bullets } */
+  textoResuelto: string | null
+  detallePuntual: string | null
+  /** JSON con { confirmar, importante, desvio } */
+  flags: string | null
+}
+
+export interface ItemGuardado {
+  id: number
+  orden: number
+  numeroDisplay: string | null
+  relacion: string
+  plantillaId: string
+  titulo: string | null
+  intro: string | null
+  cantidad: number
+  tag: string | null
+  detallePuntual: string | null
+  codigoConfiguracionGenerado: string | null
+  bombaFamiliaId: string | null
+  bombaModeloId: string | null
+  bombaGolpes: number | null
+  bombaCabezalCodigo: string | null
+  opciones: Record<string, string>
+  campos: Record<string, unknown>
+  bloques: SeccionGuardada[]
+}
+
+export interface CotizacionGuardada {
+  id: number
+  referenciaInterna: string
+  revision: number
+  introGenerada: string
+  textoPuenteGenerado: string
+  garantiaIncluida: boolean
+  condiciones: Array<{ parametroId: string; valor: unknown; observacion?: string; parametro: string; valorTexto: string }>
+  items: ItemGuardado[]
+  notas: Array<{ id: number; tipo: string | null; origen: string | null; notaBibliotecaId: number | null; texto: string; orden: number }>
+}
+
 export interface PdfResponse {
   url: string
   expiresAt: string

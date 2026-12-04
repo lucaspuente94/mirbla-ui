@@ -9,7 +9,7 @@ import PdfDocument from '@/components/pdf/PdfDocument.vue'
 import { moneda } from '@/domain/unidades.js'
 import WizardFooter from '@/components/wizard/WizardFooter.vue'
 
-const { form, itemsResueltos, equiposResueltos, etiquetas, proceso, nextStep, prevStep, quitarItemConSync, moverItem, duplicarItem, agregarItemConSync, reemplazarItemConSync, construirCotizacion, totalPrincipales, itemsSinPrecio } = useWizard()
+const { form, itemsResueltos, equiposResueltos, etiquetas, proceso, nextStep, prevStep, quitarItemConSync, moverItem, duplicarItem, agregarItemConSync, reemplazarItemConSync, alternarBloque, guardarItem, cargarDocumento, totalPrincipales, itemsSinPrecio } = useWizard()
 const authStore = useAuthStore()
 
 const drawer = ref(null) // null | { item: null } | { item }
@@ -22,7 +22,19 @@ const cierreResumen = computed(() => {
 const previsualizar = ref(false)
 const previewDoc = ref(null)
 const previewEscala = ref(0.72)
-const cotizacionPreview = computed(() => (previsualizar.value ? construirCotizacion() : null))
+const cotizacionPreview = ref(null)
+const errorPreview = ref('')
+
+async function abrirPreview() {
+  previsualizar.value = true
+  cotizacionPreview.value = null
+  errorPreview.value = ''
+  try {
+    cotizacionPreview.value = await cargarDocumento()
+  } catch {
+    errorPreview.value = 'No se pudo cargar el documento guardado. Revisá la conexión e intentá de nuevo.'
+  }
+}
 const previewPaginas = computed(() => previewDoc.value?.totalPaginas ?? 0)
 const previewAlto = computed(() => `calc(${previewPaginas.value} * 1123px * ${previewEscala.value} + ${Math.max(previewPaginas.value - 1, 0) * 16}px)`)
 
@@ -53,12 +65,6 @@ async function guardar(item, precio) {
   drawer.value = null
 }
 
-function toggleBloque(item, bloqueId) {
-  const arr = item.bloquesExcluidos
-  const i = arr.indexOf(bloqueId)
-  i === -1 ? arr.push(bloqueId) : arr.splice(i, 1)
-}
-
 function etiquetaDe(item) {
   return etiquetas.value.get(item.id)?.texto ?? ''
 }
@@ -86,7 +92,7 @@ function etiquetaDe(item) {
               <span class="total-v">{{ moneda(totalPrincipales, form.comercial.moneda) }}</span>
               <span v-if="itemsSinPrecio" class="total-f">{{ itemsSinPrecio }} sin precio</span>
             </div>
-            <button v-if="form.items.length" class="btn btn--ghost" @click="previsualizar = true">
+            <button v-if="form.items.length" class="btn btn--ghost" @click="abrirPreview">
               <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3" y="1.5" width="10" height="13" rx="1.5" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
               Previsualizar PDF
             </button>
@@ -121,7 +127,8 @@ function etiquetaDe(item) {
               @duplicar="duplicarItem(item.id)"
               @eliminar="quitarItemConSync(item.id)"
               @mover="(d) => moverItem(item.id, d)"
-              @toggleBloque="(id) => toggleBloque(item, id)"
+              @toggleBloque="(id) => alternarBloque(item.id, id)"
+              @reintentar="guardarItem(item.id)"
               :moneda="authStore.esTecnico ? undefined : form.comercial.moneda"
               :precio="authStore.esTecnico ? undefined : form.comercial.precios[item.id]"
               :padre="etiquetas.get(item.id)?.padre ?? ''"
@@ -150,7 +157,7 @@ function etiquetaDe(item) {
               <header class="modal-head">
                 <div>
                   <p class="step-eyebrow">Vista previa</p>
-                  <h3 class="modal-title">{{ form.refInterna || 'Oferta' }} <span class="modal-sub">{{ previewPaginas ? `${previewPaginas} páginas` : 'calculando…' }} · {{ form.comercial.incluir ? 'técnica + comercial' : 'solo técnica' }}</span></h3>
+                  <h3 class="modal-title">{{ form.refInterna || 'Oferta' }} <span class="modal-sub">{{ cotizacionPreview && previewPaginas ? `${previewPaginas} páginas` : 'cargando…' }} · {{ form.comercial.incluir ? 'técnica + comercial' : 'solo técnica' }}</span></h3>
                 </div>
                 <div class="modal-tools">
                   <div class="zoom" role="group" aria-label="Zoom">
@@ -160,7 +167,8 @@ function etiquetaDe(item) {
                 </div>
               </header>
               <div class="modal-body">
-                <div class="pdf-scale-outer" :style="{ height: previewAlto, width: `${794 * previewEscala}px` }">
+                <p v-if="errorPreview" class="step-error" role="alert">{{ errorPreview }}</p>
+                <div v-else class="pdf-scale-outer" :style="{ height: previewAlto, width: `${794 * previewEscala}px` }">
                   <div class="pdf-scale-inner" :style="{ transform: `scale(${previewEscala})` }">
                     <PdfDocument v-if="cotizacionPreview" ref="previewDoc" :cotizacion="cotizacionPreview" />
                   </div>

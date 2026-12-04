@@ -1,22 +1,22 @@
 <script setup>
-import { shallowRef, ref, computed, nextTick } from 'vue'
+import { shallowRef, ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useWizard } from '@/composables/useWizard.js'
 import PdfDocument from '@/components/pdf/PdfDocument.vue'
 import WizardFooter from '@/components/wizard/WizardFooter.vue'
-import { generatePdf } from '@/composables/usePdfGenerator.js'
 import { useBorradores } from '@/composables/useBorradores.js'
 import { moneda } from '@/domain/unidades.js'
-import { apiEnviarAComercial } from '@/api/cotizaciones.ts'
+import { apiEnviarAComercial, apiGenerarPdfTecnico } from '@/api/cotizaciones.ts'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
-const { form, construirCotizacion, prevStep, resetWizard, totalPrincipales, itemsSinPrecio } = useWizard()
+const { form, cargarDocumento, prevStep, resetWizard, totalPrincipales, itemsSinPrecio, itemsSinGuardar } = useWizard()
 const { quitar } = useBorradores()
 const authStore = useAuthStore()
 
-const cotizacion = computed(() => construirCotizacion())
-const pdfState = shallowRef('idle')    // 'idle' | 'loading' | 'done'
+const cotizacion = shallowRef(null)
+const cargaState = shallowRef('loading') // 'loading' | 'ok' | 'error'
+const pdfState = shallowRef('idle')    // 'idle' | 'loading' | 'done' | 'error'
 const envioState = shallowRef('idle')  // 'idle' | 'loading' | 'done' | 'error'
 const pdfDocRef = ref(null)
 const escala = shallowRef(0.72)
@@ -30,16 +30,30 @@ const nombreArchivo = computed(() => {
   return `${refVal}_${cli}_${form.fecha}.pdf`
 })
 
-// PDF local (html2canvas) — siempre disponible como alternativa
+async function cargar() {
+  if (!form.cotizacionId) {
+    cargaState.value = 'error'
+    return
+  }
+  cargaState.value = 'loading'
+  try {
+    cotizacion.value = await cargarDocumento()
+    cargaState.value = 'ok'
+  } catch {
+    cargaState.value = 'error'
+  }
+}
+onMounted(cargar)
+
+// El archivo lo genera el servidor con lo guardado: es el mismo que después descarga Comercial.
 async function descargarPDF() {
   pdfState.value = 'loading'
-  await nextTick()
   try {
-    await generatePdf(pdfDocRef.value.$el, nombreArchivo.value)
+    const { data } = await apiGenerarPdfTecnico(form.cotizacionId)
+    window.open(data.url, '_blank')
     pdfState.value = 'done'
-  } catch (e) {
-    console.error('PDF generation error:', e)
-    pdfState.value = 'idle'
+  } catch {
+    pdfState.value = 'error'
   }
 }
 
@@ -71,7 +85,7 @@ function volverAlInicio() {
     <div class="preview-bar">
       <div>
         <p class="step-eyebrow">Paso 4 · Documento final</p>
-        <h2 class="preview-title">{{ cotizacion.meta.refInterna || 'Oferta' }} <span class="preview-sub">{{ totalPaginas }} páginas · {{ cotizacion.comercial.incluir ? 'técnica + comercial' : 'solo técnica' }}</span></h2>
+        <h2 class="preview-title">{{ cotizacion?.meta.refInterna || form.refInterna || 'Oferta' }} <span class="preview-sub">{{ cotizacion ? `${totalPaginas} páginas · ` : '' }}{{ form.comercial.incluir ? 'técnica + comercial' : 'solo técnica' }}</span></h2>
       </div>
       <div v-if="!authStore.esTecnico" class="total-box" title="Suma de los ítems principales; no se imprime en el PDF">
         <span class="total-l">Total de la cotización</span>
@@ -83,12 +97,23 @@ function volverAlInicio() {
       </div>
     </div>
 
+    <p v-if="cargaState === 'ok' && itemsSinGuardar" class="doc-aviso" role="alert">
+      {{ itemsSinGuardar === 1 ? 'Hay 1 ítem que no se pudo guardar y no está en el documento.' : `Hay ${itemsSinGuardar} ítems que no se pudieron guardar y no están en el documento.` }} Volvé al paso 3 para revisarlo.
+    </p>
+
     <div class="pdf-live-preview" aria-label="Vista previa del documento">
-      <div class="pdf-scale-outer" :style="{ height: alturaEscalada, '--s': escala }">
-        <div class="pdf-scale-inner">
-          <PdfDocument ref="pdfDocRef" :cotizacion="cotizacion" />
+      <Transition name="fade" mode="out-in">
+        <div v-if="cargaState === 'ok'" key="doc" class="pdf-scale-outer" :style="{ height: alturaEscalada, '--s': escala }">
+          <div class="pdf-scale-inner">
+            <PdfDocument ref="pdfDocRef" :cotizacion="cotizacion" />
+          </div>
         </div>
-      </div>
+        <div v-else-if="cargaState === 'error'" key="error" class="doc-estado" role="alert">
+          <p>{{ form.cotizacionId ? 'No se pudo cargar el documento guardado.' : 'La cotización todavía no está guardada.' }}</p>
+          <button v-if="form.cotizacionId" class="btn btn--ghost" @click="cargar">Reintentar</button>
+        </div>
+        <div v-else key="cargando" class="doc-estado"><span class="spinner spinner--dark" aria-hidden="true" />Guardando y cargando el documento…</div>
+      </Transition>
     </div>
 
     <WizardFooter :next="false" @prev="prevStep" :hint="nombreArchivo">
@@ -99,8 +124,8 @@ function volverAlInicio() {
           Volvé al paso 2 para guardar el encabezado antes de enviar.
         </p>
 
-        <!-- Botón descargar PDF local (siempre disponible) -->
-        <Transition name="fade" mode="out-in">
+        <span v-if="pdfState === 'error'" class="env-error" role="alert">No se pudo generar el PDF.</span>
+        <Transition v-if="cargaState === 'ok'" name="fade" mode="out-in">
           <span v-if="pdfState === 'done'" key="pdf-ok" class="pdf-success">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="var(--color-success)"/><path d="M7 12l3.5 3.5L17 9" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             PDF descargado
@@ -159,6 +184,13 @@ function volverAlInicio() {
 .pdf-scale-outer { width: calc(794px * var(--s)); margin: 0 auto; position: relative; transition: height 200ms ease, width 200ms ease; }
 .pdf-scale-inner { position: absolute; top: 0; left: 0; transform: scale(var(--s)); transform-origin: top left; width: 794px; pointer-events: none; transition: transform 200ms var(--ease-move); }
 .pdf-scale-inner :deep(.pdf-page) { box-shadow: 0 6px 28px rgba(22, 27, 38, 0.18); margin-bottom: 20px; }
+
+.doc-aviso { margin: 0 var(--space-8) var(--space-3); padding: 8px 12px; border-radius: var(--radius-md); font-size: var(--font-size-sm); font-weight: 500; color: var(--color-warning); background: var(--color-warning-light); }
+.doc-estado { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); min-height: 320px; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+@media (prefers-reduced-motion: reduce) {
+  .fade-enter-active, .fade-leave-active { transition: opacity 120ms linear; }
+  .fade-enter-from, .fade-leave-to { transform: none; }
+}
 
 .footer-actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; justify-content: flex-end; }
 .footer-aviso { display: inline-flex; align-items: center; gap: 6px; font-size: var(--font-size-xs); color: var(--color-warning); font-weight: 500; }

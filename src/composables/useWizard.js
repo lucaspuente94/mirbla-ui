@@ -1,7 +1,7 @@
-import { reactive, shallowRef, readonly, computed, watchEffect, ref } from 'vue'
-import { nuevoItem } from '@/domain/resolver.js'
+import { reactive, shallowRef, readonly, computed, watchEffect } from 'vue'
 import { numerarItems } from '@/domain/numeracion.js'
-import { construirCotizacionDesdeForm, resolverTextoIntro, resolverEquipos } from '@/domain/cotizacion.js'
+import { resolverCondiciones, resolverEquipos } from '@/domain/cotizacion.js'
+import { construirCotizacionGuardada, itemDesdeGuardado, relacionGuardada } from '@/domain/documento.js'
 import { procesoParaBomba } from '@/data/catalogo/parametros.js'
 import { COMERCIAL_DEFAULT } from '@/data/textos.js'
 import { apiResolverItem } from '@/api/resolucion'
@@ -9,10 +9,13 @@ import { adaptarItemResuelto } from '@/domain/adaptarItemResuelto.js'
 import {
   apiCrearCotizacion,
   apiActualizarEncabezado,
-  apiDuplicarCotizacion,
+  apiNuevaRevision,
+  apiGetCotizacionGuardada,
   apiAgregarItem,
   apiActualizarItem,
   apiEliminarItem,
+  apiReordenarItems,
+  apiActualizarNotas,
 } from '@/api/cotizaciones.ts'
 
 const TOTAL_STEPS = 4
@@ -64,45 +67,51 @@ const _form = reactive(formInicial())
 const etiquetas = computed(() => numerarItems(_form.items))
 const equiposResueltos = computed(() => resolverEquipos(_form))
 
-const itemsResueltosRef = ref([])
+// Lo que resuelve el servidor para cada ítem. La clave son los datos que cambian el texto,
+// así mover un ítem o ajustar sus secciones no vuelve a pedirlo.
+const resueltosPorClave = new Map()
+const resueltosPorItem = shallowRef(new Map())
+let pedidoActual = 0
+
+function pedidoDeResolucion(item, unidades) {
+  return {
+    plantillaId: item.plantillaId,
+    opciones: item.opciones ?? {},
+    bomba: item.bomba ?? null,
+    unidades,
+    camposAdicionales: item.campos ?? {},
+  }
+}
 
 watchEffect(async () => {
-  const items = _form.items.slice()
   const unidades = { ..._form.unidades }
-  const etiquetasSnap = etiquetas.value
-
-  if (!items.length) {
-    itemsResueltosRef.value = []
-    return
-  }
-
-  try {
-    const resultados = await Promise.all(
-      items.map(async (item) => {
+  const pedidos = _form.items.map((item) => ({ id: item.id, clave: JSON.stringify(pedidoDeResolucion(item, unidades)) }))
+  const pedido = ++pedidoActual
+  const resueltos = await Promise.all(
+    pedidos.map(async ({ clave }) => {
+      if (!resueltosPorClave.has(clave)) {
         try {
-          const payload = {
-            plantillaId: item.plantillaId,
-            opciones: item.opciones ?? {},
-            bomba: item.bomba ?? null,
-            unidades,
-            camposAdicionales: item.campos ?? {},
-          }
-          const etiqueta = etiquetasSnap.get(item.id)?.texto ?? ''
-          const { data } = await apiResolverItem(payload, etiqueta)
-          return adaptarItemResuelto(data, item)
+          const { data } = await apiResolverItem(JSON.parse(clave))
+          resueltosPorClave.set(clave, data)
         } catch {
           return null
         }
-      }),
-    )
-    itemsResueltosRef.value = resultados.filter(Boolean)
-  } catch {
-    itemsResueltosRef.value = []
-  }
+      }
+      return resueltosPorClave.get(clave)
+    }),
+  )
+  if (pedido !== pedidoActual) return
+  resueltosPorItem.value = new Map(pedidos.map(({ id }, i) => [id, resueltos[i]]))
 })
 
-const itemsResueltos = computed(() => itemsResueltosRef.value)
-const textoIntro = computed(() => resolverTextoIntro(_form))
+const itemsResueltos = computed(() =>
+  _form.items
+    .map((item) => {
+      const resuelto = resueltosPorItem.value.get(item.id)
+      return resuelto ? adaptarItemResuelto({ ...resuelto, etiqueta: etiquetas.value.get(item.id)?.texto ?? '' }, item) : null
+    })
+    .filter(Boolean),
+)
 const proceso = computed(() => procesoParaBomba(_form.condiciones))
 
 const esOpcional = (item) => ['alternativa', 'opcional'].includes(item.relacion?.tipo)
@@ -114,9 +123,7 @@ const totalPrincipales = computed(() =>
 )
 const itemsSinPrecio = computed(() => _form.items.filter((it) => _form.comercial.precios[it.id] == null).length)
 
-function construirCotizacion() {
-  return construirCotizacionDesdeForm(_form)
-}
+const itemsSinGuardar = computed(() => _form.items.filter((it) => !it.backendId || it.errorGuardado).length)
 
 // ── Helpers de mapeo al backend ────────────────────────────
 
@@ -129,26 +136,51 @@ function buildEncabezadoPayload(form) {
     fecha: form.fecha,
     ciudad: form.ciudad || undefined,
     tipoPropuesta: form.tipoPropuesta,
-    alcance: form.comercial?.incluir ? 'tecnica_comercial' : 'solo_tecnica',
+    alcance: alcanceDe(form),
     garantiaIncluida: form.garantiaIncluida ?? true,
     unidadPresion: form.unidades?.presion,
     unidadCaudal: form.unidades?.caudal,
+    condiciones: resolverCondiciones(form).map((c) => ({
+      parametroId: c.parametroId,
+      valor: c.valorCargado,
+      observacion: c.observacion,
+      parametro: c.parametro,
+      valorTexto: c.valor,
+    })),
   }
 }
 
-function buildItemPayload(itemData) {
+function alcanceDe(form) {
+  return form.comercial?.incluir ? 'tecnica_y_comercial' : 'solo_tecnica'
+}
+
+function buildItemPayload(item) {
   return {
-    plantillaId: itemData.plantillaId ?? itemData.tipo,
-    titulo: itemData.titulo,
-    cantidad: itemData.cantidad ?? 1,
-    tag: itemData.tag ?? null,
-    detalle: itemData.detalleItem ?? null,
-    opciones: itemData.opciones ?? {},
-    bloquesExcluidos: itemData.bloquesExcluidos ?? [],
-    detallesBloque: itemData.detallesBloque ?? {},
-    bomba: itemData.bomba ?? null,
-    tipoRelacion: itemData.relacion?.tipo ?? 'principal',
+    plantillaId: item.plantillaId,
+    relacion: relacionGuardada(item.relacion?.tipo),
+    cantidad: item.cantidad ?? 1,
+    tag: item.tag || null,
+    detallePuntual: item.detalle || null,
+    opciones: item.opciones ?? {},
+    bomba: item.bomba ?? null,
+    campos: item.campos ?? {},
+    bloquesExcluidos: item.bloquesExcluidos ?? [],
+    detallesBloque: item.detallesBloque ?? {},
   }
+}
+
+function notasParaGuardar(form) {
+  if (!form.notasEnabled) return []
+  return form.notas.map((n, orden) => {
+    const deBiblioteca = String(n.id).startsWith('bk-')
+    return {
+      tipo: n.tipo === 'desvio' ? 'desvio' : 'aclaracion',
+      origen: n.origen === 'biblioteca' ? 'biblioteca' : 'especifica',
+      notaBibliotecaId: deBiblioteca ? Number(String(n.id).slice(3)) : null,
+      texto: n.texto,
+      orden,
+    }
+  })
 }
 
 // ── Avanzar Step2 → Step3 con persistencia en backend ──────
@@ -156,99 +188,122 @@ function buildItemPayload(itemData) {
 async function guardarYAvanzarDesdeStep2() {
   _form.guardandoEnBackend = true
   try {
-    if (_form.cotizacionId) {
-      await apiActualizarEncabezado(_form.cotizacionId, buildEncabezadoPayload(_form))
-    } else if (_form.basadaEnId || _form.revisionDeId) {
+    if (!_form.cotizacionId) {
       const baseId = _form.basadaEnId ?? _form.revisionDeId
-      const { data } = await apiDuplicarCotizacion(baseId)
+      const { data } = _form.revisionDeId
+        ? await apiNuevaRevision(baseId)
+        : await apiCrearCotizacion({
+            origen: baseId ? 'basada_en' : 'nueva',
+            cotizacionOrigenId: baseId ?? undefined,
+            clienteId: _form.clienteId ?? null,
+            proyecto: _form.nombreProyecto || undefined,
+            tipoPropuesta: _form.tipoPropuesta,
+            alcance: alcanceDe(_form),
+          })
       _form.cotizacionId = data.id
-      await apiActualizarEncabezado(_form.cotizacionId, buildEncabezadoPayload(_form))
-    } else {
-      const origenMap = { basada: 'basada_en', revision: 'nueva_revision' }
-      const { data } = await apiCrearCotizacion({
-        origen: origenMap[_form.origen] ?? 'nueva',
-        clienteId: _form.clienteId ?? null,
-        proyecto: _form.nombreProyecto || undefined,
-        tipoPropuesta: _form.tipoPropuesta,
-        alcance: _form.comercial?.incluir ? 'tecnica_comercial' : 'solo_tecnica',
-      })
-      _form.cotizacionId = data.id
-      await apiActualizarEncabezado(_form.cotizacionId, buildEncabezadoPayload(_form))
+      _form.refInterna = data.referenciaInterna ?? _form.refInterna
+      if (baseId) {
+        const { data: copiada } = await apiGetCotizacionGuardada(data.id)
+        _form.items = copiada.items.map(itemDesdeGuardado)
+      }
     }
+    await apiActualizarEncabezado(_form.cotizacionId, buildEncabezadoPayload(_form))
     goToStep(3)
   } finally {
     _form.guardandoEnBackend = false
   }
 }
 
-// ── Ítems: agregar con sync al backend ──────────────────────
+// ── Ítems: cada cambio se guarda en el servidor ─────────────
 
-function agregarItem(hoja) {
-  const item = nuevoItem(hoja)
-  _form.items.push(item)
-  return item
+function mensajeDeError(e) {
+  return e?.response?.data?.error ?? 'No se pudo guardar en el servidor.'
+}
+
+async function guardarItem(id) {
+  const item = _form.items.find((i) => i.id === id)
+  if (!item || !_form.cotizacionId) return
+  try {
+    const payload = buildItemPayload(item)
+    if (item.backendId) {
+      await apiActualizarItem(_form.cotizacionId, item.backendId, payload)
+    } else {
+      const { data } = await apiAgregarItem(_form.cotizacionId, payload)
+      item.backendId = Math.max(...data.items.map((i) => i.id))
+      await guardarOrden()
+    }
+    item.errorGuardado = ''
+  } catch (e) {
+    item.errorGuardado = mensajeDeError(e)
+  }
+}
+
+// El servidor agrega al final; el orden del formulario manda.
+async function guardarOrden() {
+  const ids = _form.items.map((i) => i.backendId)
+  if (!_form.cotizacionId || ids.length < 2 || ids.some((id) => !id)) return
+  await apiReordenarItems(_form.cotizacionId, ids)
 }
 
 async function agregarItemConSync(item) {
   _form.items.push(item)
-  if (_form.cotizacionId) {
-    try {
-      const { data } = await apiAgregarItem(_form.cotizacionId, buildItemPayload(item))
-      item.backendId = data.id
-    } catch (e) {
-      console.error('Error guardando ítem en backend:', e)
-    }
-  }
+  await guardarItem(item.id)
 }
 
 async function reemplazarItemConSync(item) {
   const idx = _form.items.findIndex((i) => i.id === item.id)
-  if (idx !== -1) _form.items.splice(idx, 1, item)
-  if (_form.cotizacionId && item.backendId) {
-    try {
-      await apiActualizarItem(_form.cotizacionId, item.backendId, buildItemPayload(item))
-    } catch (e) {
-      console.error('Error actualizando ítem en backend:', e)
-    }
-  }
-}
-
-function quitarItem(id) {
-  const idx = _form.items.findIndex((i) => i.id === id)
-  if (idx !== -1) _form.items.splice(idx, 1)
-  delete _form.comercial.precios[id]
+  if (idx === -1) return
+  _form.items.splice(idx, 1, item)
+  await guardarItem(item.id)
 }
 
 async function quitarItemConSync(id) {
   const idx = _form.items.findIndex((i) => i.id === id)
-  const item = idx !== -1 ? _form.items[idx] : null
-  if (idx !== -1) _form.items.splice(idx, 1)
+  if (idx === -1) return
+  const [item] = _form.items.splice(idx, 1)
   delete _form.comercial.precios[id]
-  if (_form.cotizacionId && item?.backendId) {
+  if (_form.cotizacionId && item.backendId) {
     await apiEliminarItem(_form.cotizacionId, item.backendId).catch(() => {})
   }
 }
 
-function moverItem(id, delta) {
+async function moverItem(id, delta) {
   const idx = _form.items.findIndex((i) => i.id === id)
   const dest = idx + delta
   if (idx === -1 || dest < 0 || dest >= _form.items.length) return
   const [it] = _form.items.splice(idx, 1)
   _form.items.splice(dest, 0, it)
+  await guardarOrden().catch(() => {})
 }
 
-function duplicarItem(id) {
+async function duplicarItem(id) {
   const idx = _form.items.findIndex((i) => i.id === id)
   if (idx === -1) return
-  const copia = JSON.parse(JSON.stringify(_form.items[idx]))
-  copia.id = `it-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+  const { backendId, errorGuardado, ...datos } = JSON.parse(JSON.stringify(_form.items[idx]))
+  const copia = { ...datos, id: `it-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }
   _form.items.splice(idx + 1, 0, copia)
-  return copia
+  await guardarItem(copia.id)
 }
 
-function reemplazarItem(item) {
-  const idx = _form.items.findIndex((i) => i.id === item.id)
-  if (idx !== -1) _form.items.splice(idx, 1, item)
+async function alternarBloque(id, bloqueId) {
+  const item = _form.items.find((i) => i.id === id)
+  if (!item) return
+  const i = item.bloquesExcluidos.indexOf(bloqueId)
+  i === -1 ? item.bloquesExcluidos.push(bloqueId) : item.bloquesExcluidos.splice(i, 1)
+  await guardarItem(id)
+}
+
+// ── Documento: lo guardado en el servidor ───────────────────
+
+/** Guarda el cierre (notas, garantía, orden) y arma el documento con lo que quedó en el servidor. */
+async function cargarDocumento() {
+  const id = _form.cotizacionId
+  await Promise.all(_form.items.filter((it) => !it.backendId || it.errorGuardado).map((it) => guardarItem(it.id)))
+  await apiActualizarEncabezado(id, buildEncabezadoPayload(_form))
+  await apiActualizarNotas(id, notasParaGuardar(_form))
+  await guardarOrden()
+  const { data } = await apiGetCotizacionGuardada(id)
+  return construirCotizacionGuardada(data, _form)
 }
 
 function goToStep(n) {
@@ -260,6 +315,7 @@ function goToStep(n) {
 function resetWizard() {
   _step.value = 1
   _maxStep.value = 1
+  resueltosPorClave.clear()
   Object.assign(_form, formInicial())
 }
 
@@ -276,20 +332,18 @@ export function useWizard() {
     etiquetas,
     itemsResueltos,
     equiposResueltos,
-    textoIntro,
     proceso,
     totalPrincipales,
     itemsSinPrecio,
-    construirCotizacion,
-    buildEncabezadoPayload,
-    agregarItem,
+    itemsSinGuardar,
+    cargarDocumento,
     agregarItemConSync,
     reemplazarItemConSync,
-    quitarItem,
     quitarItemConSync,
     moverItem,
     duplicarItem,
-    reemplazarItem,
+    alternarBloque,
+    guardarItem,
     guardarYAvanzarDesdeStep2,
     nextStep: () => goToStep(_step.value + 1),
     prevStep: () => goToStep(_step.value - 1),

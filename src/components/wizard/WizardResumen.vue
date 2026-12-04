@@ -4,7 +4,6 @@ import { useWizard } from '@/composables/useWizard.js'
 import { COTIZACIONES } from '@/data/cotizaciones.js'
 import { resolverCondiciones, fechaLarga } from '@/domain/cotizacion.js'
 import { UNIDADES_PRESION, UNIDADES_CAUDAL, moneda } from '@/domain/unidades.js'
-import { badgesItem } from '@/domain/resolver.js'
 
 const { form, step, maxStep, itemsResueltos, goToStep } = useWizard()
 
@@ -103,7 +102,8 @@ function filasVisibles(filas, n) {
 }
 
 function bombaDe(it) {
-  return badgesItem(form.items.find((i) => i.id === it.id) ?? {}).find((b) => b.tipo === 'bomba')?.texto ?? ''
+  const bomba = form.items.find((i) => i.id === it.id)?.bomba
+  return bomba ? `${bomba.modeloId} ${bomba.cabezal} ${bomba.golpes}` : ''
 }
 
 function precioDe(it) {

@@ -7,6 +7,7 @@ import {
   apiCrearListaSub,
   apiCrearPosicion,
   apiEliminarCodigo,
+  apiEliminarPosicion,
   apiReordenarCodigos,
   type CodigoPayload,
 } from '@/api/admin'
@@ -34,10 +35,11 @@ const nuevaPosicion = shallowRef<string | null>(null)
 const listaNueva = ref<{ codigoId: string; nombre: string } | null>(null)
 const listaId = shallowRef<number | null>(null)
 const arrastrado = shallowRef<number | null>(null)
+const borradoArmado = shallowRef(false)
 
 const posiciones = computed(() => nomenclador.value?.posiciones ?? [])
 const listas = computed(() => nomenclador.value?.listas ?? [])
-const posicion = computed(() => posiciones.value.find((p) => p.id === posicionId.value) ?? null)
+const posicion = computed(() => posiciones.value.find((p) => p.id === posicionId.value) ?? posiciones.value[0] ?? null)
 const codigo = computed(() => posicion.value?.codigos.find((c) => c.id === codigoId.value) ?? null)
 
 const coincide = (texto: string | null) => (texto ?? '').toLowerCase().includes(busqueda.value.trim().toLowerCase())
@@ -58,6 +60,7 @@ function reglasDe(objetivo: string) {
 
 function abrir(v: Vista, id?: string) {
   vista.value = v
+  borradoArmado.value = false
   if (id) posicionId.value = id
   codigoId.value = null
 }
@@ -69,6 +72,20 @@ function editarPosicion(cambio: Partial<Pick<PosicionNomenclador, 'etiqueta' | '
   const igual = nueva.etiqueta === actual.etiqueta && nueva.seleccion === actual.seleccion && nueva.activo === actual.activo
   if (!nueva.etiqueta || igual) return
   guardar(() => apiActualizarPosicion(actual.id, nueva))
+}
+
+/** Pide un segundo clic; al borrar pasa a la posición vecina para no dejar la hoja vacía. */
+async function eliminarPosicion() {
+  if (!borradoArmado.value) {
+    borradoArmado.value = true
+    setTimeout(() => (borradoArmado.value = false), 3000)
+    return
+  }
+  borradoArmado.value = false
+  const borrada = posicion.value!
+  const indice = posiciones.value.indexOf(borrada)
+  const vecina = posiciones.value[indice + 1] ?? posiciones.value[indice - 1]
+  if (await guardar(() => apiEliminarPosicion(borrada.id))) abrir('planilla', vecina?.id)
 }
 
 async function crearPosicion() {
@@ -212,6 +229,9 @@ async function crearLista(c: CodigoNomenclador) {
                 <input type="checkbox" :checked="posicion.activo" @change="editarPosicion({ activo: !posicion.activo })" />
                 <span class="track"><span class="thumb"></span></span>
               </label>
+              <button class="borrar" :class="{ armado: borradoArmado }" @click="eliminarPosicion">
+                {{ borradoArmado ? `¿Eliminar con sus ${posicion.codigos.length} códigos?` : 'Eliminar posición' }}
+              </button>
             </header>
             <p v-for="r in reglasDe(posicion.id)" :key="r.texto" class="regla-pos">
               Regla de la posición: <b>{{ r.texto }}</b><template v-if="r.nota"> · {{ r.nota }}</template>
@@ -335,6 +355,13 @@ async function crearLista(c: CodigoNomenclador) {
 }
 .segmento button:active { transform: scale(0.97); }
 .segmento button.activo { background: var(--color-surface); color: var(--color-text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
+.borrar {
+  padding: 5px 10px; border-radius: var(--radius-md); font-size: var(--font-size-xs); color: var(--color-text-secondary); white-space: nowrap;
+  transition: background 200ms ease, color 200ms ease, transform 120ms var(--ease-enter);
+}
+.borrar:hover { color: var(--color-error); background: var(--color-error-light); }
+.borrar:active { transform: scale(0.97); }
+.borrar.armado { color: var(--color-error); background: var(--color-error-light); font-weight: 600; }
 .regla-pos { margin-bottom: var(--space-3); padding: 6px 10px; border-radius: var(--radius-md); background: var(--color-info-light); color: var(--color-info); font-size: var(--font-size-sm); }
 
 .tabla-wrap { background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-lg); overflow: hidden; }

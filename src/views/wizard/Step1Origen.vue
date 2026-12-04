@@ -62,16 +62,17 @@ async function handleNext() {
       const { data } = await apiGetCotizacion(form.cotizacionBase)
       const { origen, cotizacionBase, basadaEnId, revisionDeId } = form
       cargarEnForm({
-        cliente: data.cliente ?? '',
-        clienteFinal: data.clienteFinal ?? '',
-        contacto: data.contacto ?? '',
+        cliente: data.cliente?.razonSocial ?? '',
+        clienteId: data.cliente?.id ?? null,
+        clienteFinal: data.clienteFinal?.razonSocial ?? '',
+        clienteFinalId: data.clienteFinal?.id ?? null,
         refInterna: data.referenciaInterna ?? '',
         prNumero: data.prNumero ?? '1433',
-        revision: data.revision ?? '',
-        nombreProyecto: data.nombreProyecto ?? '',
+        revision: data.revision > 1 ? `rev${data.revision}` : '',
+        nombreProyecto: data.proyecto ?? '',
         ciudad: data.ciudad ?? 'Haedo',
         fecha: new Date().toISOString().slice(0, 10),
-        unidades: data.unidades ?? { presion: 'bar', caudal: 'lh' },
+        unidades: { presion: data.unidadPresion ?? 'bar', caudal: data.unidadCaudal ?? 'lh' },
         tipoPropuesta: data.tipoPropuesta ?? 'firme',
         condiciones: data.condiciones ?? [],
         garantiaIncluida: data.garantiaIncluida ?? true,

@@ -1,8 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { badgesItem } from '@/domain/resolver.js'
-import { tipoPorId, plantillaPorId } from '@/data/catalogo/index.js'
 import { useAuthStore } from '@/stores/auth'
+import { useCatalogoStore } from '@/stores/catalogo'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -13,12 +12,22 @@ const props = defineProps({
   precio: { type: Number, default: null },
   padre: { type: String, default: '' },
 })
-const emit = defineEmits(['editar', 'duplicar', 'eliminar', 'mover', 'toggleBloque', 'update:precio'])
+const emit = defineEmits(['editar', 'duplicar', 'eliminar', 'mover', 'toggleBloque', 'reintentar', 'update:precio'])
 
 const authStore = useAuthStore()
+const catalogoStore = useCatalogoStore()
 const abierto = ref(false)
-const badges = computed(() => badgesItem(props.item).filter((b) => b.tipo !== 'equipos'))
-const tipo = computed(() => tipoPorId(plantillaPorId(props.item.plantillaId)?.tipoId))
+const badges = computed(() => {
+  const { bomba, cantidad } = props.item
+  return [
+    bomba && { tipo: 'bomba', texto: `${bomba.modeloId} ${bomba.cabezal} ${bomba.golpes}` },
+    cantidad > 1 && { tipo: 'cantidad', texto: `×${cantidad}` },
+  ].filter(Boolean)
+})
+const tipo = computed(() => {
+  const tipoId = catalogoStore.plantillaPorId(props.item.plantillaId)?.tipoId
+  return catalogoStore.arbolParaNavegacion().find((t) => t.id === tipoId) ?? null
+})
 const relacion = computed(() => props.item.relacion?.tipo ?? 'principal')
 const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.incluido).length)
 </script>
@@ -26,7 +35,7 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
 <template>
   <article class="card" :class="[`card--${relacion}`]" :style="{ '--tipo': tipo?.color }">
     <div class="card-main">
-      <button class="card-toggle" @click="abierto = !abierto" :aria-expanded="abierto" :aria-label="abierto ? 'Contraer bloques' : 'Ver bloques'">
+      <button class="card-toggle" @click="abierto = !abierto" :aria-expanded="abierto" :aria-label="abierto ? 'Contraer secciones' : 'Ver secciones'">
         <svg viewBox="0 0 16 16" fill="none" class="chev" :class="{ abierto }" aria-hidden="true"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
 
@@ -43,8 +52,15 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
         </div>
         <div class="badges">
           <span v-for="(b, i) in badges" :key="i" class="badge" :class="`badge--${b.tipo}`">{{ b.texto }}</span>
-          <span class="badge badge--bloques">{{ bloquesIncluidos }} bloques</span>
+          <span class="badge badge--bloques">{{ bloquesIncluidos }} secciones</span>
         </div>
+        <TransitionGroup name="aviso" tag="ul" class="avisos">
+          <li v-if="item.errorGuardado" key="error" class="aviso aviso--error" role="alert">
+            <span>No se guardó: {{ item.errorGuardado }}</span>
+            <button class="aviso-btn" @click="emit('reintentar')">Reintentar</button>
+          </li>
+          <li v-for="aviso in resuelto.avisos" :key="aviso" class="aviso">{{ aviso }}</li>
+        </TransitionGroup>
       </div>
 
       <div v-if="!authStore.esTecnico" class="card-precio" :class="{ 'card-precio--vacio': precio == null }">
@@ -128,6 +144,21 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
 .badge--cantidad { background: var(--color-warning-light); color: var(--color-warning); }
 .badge--equipos { background: var(--color-success-light); color: var(--color-success); }
 .badge--bloques { background: transparent; border: 1px dashed var(--color-neutral-300); }
+
+.avisos { display: flex; flex-direction: column; gap: 4px; list-style: none; padding: 0; margin: 0; }
+.aviso { display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); color: var(--color-warning); background: var(--color-warning-light); padding: 4px 8px; border-radius: var(--radius-md); line-height: 1.35; }
+.aviso--error { color: var(--color-error); background: #FEE2E2; font-weight: 600; }
+.aviso-btn { margin-left: auto; font-size: var(--font-size-xs); font-weight: 700; color: inherit; text-decoration: underline; white-space: nowrap; transition: opacity 150ms ease, transform 120ms var(--ease-enter); }
+.aviso-btn:hover { opacity: 0.75; }
+.aviso-btn:active { transform: scale(0.97); }
+.aviso-enter-active { transition: opacity 200ms var(--ease-enter), transform 200ms var(--ease-enter); }
+.aviso-leave-active { transition: opacity 120ms ease-out; }
+.aviso-enter-from { opacity: 0; transform: translateY(-4px); }
+.aviso-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .aviso-enter-active, .aviso-leave-active { transition: opacity 120ms linear; }
+  .aviso-enter-from { transform: none; }
+}
 
 .card-actions { display: flex; gap: 2px; opacity: 0.55; transition: opacity 150ms ease; }
 .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }

@@ -32,7 +32,7 @@ export function resolverCondiciones(form) {
     .map((c) => {
       const p = parametroPorId(c.parametroId)
       if (!p || c.valor === '' || c.valor == null) return null
-      return { parametro: p.nombre, valor: valorParametro(p, c.valor, unidades), observacion: c.observacion ?? '' }
+      return { parametroId: p.id, parametro: p.nombre, valor: valorParametro(p, c.valor, unidades), valorCargado: c.valor, observacion: c.observacion ?? '' }
     })
     .filter(Boolean)
 }
