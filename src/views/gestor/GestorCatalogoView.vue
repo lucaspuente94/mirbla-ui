@@ -24,7 +24,7 @@ interface Plantilla {
   id: string; tipoId: string; nombre: string; descripcion?: string
   requiereBomba?: boolean; familiasPermitidas: string[]
   ejes: string[]; bloques: string[]
-  camposAdicionales?: string
+  parrafos: string[]
   usaNomenclador: boolean
 }
 interface Familia { id: string; nombre: string; svgKey?: string; modelos: Modelo[]; parrafoEstandar: string[]; caracteristicasFijas: string[]; motorEstandar: string }
@@ -77,6 +77,7 @@ const plantillas = computed<Plantilla[]>(() =>
     requiereBomba: !!p.requiereBomba,
     familiasPermitidas: p.familiasPermitidas ?? [],
     ejes: p.ejes ?? [], bloques: p.bloques ?? [],
+    parrafos: Array.isArray(p.camposAdicionales?.parrafos) ? p.camposAdicionales.parrafos : [],
     usaNomenclador: !!p.usaNomenclador,
   }))
 )
@@ -261,16 +262,8 @@ const savingParrafos = shallowRef(false)
 const parrafosOk = shallowRef(false)
 const errParrafos = shallowRef('')
 
-function parsearParrafosPlantilla(p: Plantilla | null): string[] {
-  if (!p?.camposAdicionales) return []
-  try {
-    const obj = JSON.parse(p.camposAdicionales)
-    return Array.isArray(obj?.parrafos) ? obj.parrafos : []
-  } catch { return [] }
-}
-
 watch(() => activaPlantilla.value, (p) => {
-  parrafosEdit.value = parsearParrafosPlantilla(p)
+  parrafosEdit.value = [...(p?.parrafos ?? [])]
 }, { immediate: true })
 
 async function guardarParrafosPlantilla() {
