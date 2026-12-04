@@ -2,11 +2,14 @@
 import { computed, defineAsyncComponent } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+const CatalogoProductos = defineAsyncComponent(() => import('./GestorCatalogoView.vue'))
+
 const SECCIONES = [
-  { id: 'sistemas', nombre: 'Sistemas', ayuda: 'Nomenclador BT.0001: posiciones, códigos y textos', vista: defineAsyncComponent(() => import('@/components/nomenclador/PlanillaNomenclador.vue')) },
-  { id: 'bombas', nombre: 'Bombas y plantillas', ayuda: 'Tipos de ítem, familias, modelos y tablas de desempeño', vista: defineAsyncComponent(() => import('./GestorCatalogoView.vue')) },
-  { id: 'textos', nombre: 'Textos de la oferta', ayuda: 'Párrafos fijos y sus variantes', vista: defineAsyncComponent(() => import('./GestorBloquesView.vue')) },
-  { id: 'opciones', nombre: 'Otras opciones', ayuda: 'Material de línea, clase de presión, área y tablero', vista: defineAsyncComponent(() => import('./GestorEjesView.vue')) },
+  { id: 'sistemas', nombre: 'Sistemas', ayuda: 'Nomenclador BT.0001: posiciones, códigos y textos', vista: defineAsyncComponent(() => import('@/components/nomenclador/PlanillaNomenclador.vue')), props: {} },
+  { id: 'bombas', nombre: 'Bombas', ayuda: 'Familias, modelos y tablas de desempeño', vista: CatalogoProductos, props: { modo: 'bombas' } },
+  { id: 'productos', nombre: 'Productos', ayuda: 'Cada producto con sus textos y opciones', vista: CatalogoProductos, props: { modo: 'productos' } },
+  { id: 'textos', nombre: 'Todos los textos', ayuda: 'Listado completo de textos, sin entrar por producto', vista: defineAsyncComponent(() => import('./GestorBloquesView.vue')), props: {}, avanzada: true },
+  { id: 'opciones', nombre: 'Todas las opciones', ayuda: 'Listado completo de opciones, sin entrar por producto', vista: defineAsyncComponent(() => import('./GestorEjesView.vue')), props: {}, avanzada: true },
 ]
 
 const route = useRoute()
@@ -23,7 +26,7 @@ const activa = computed(() => SECCIONES.find((s) => s.id === route.query.seccion
         v-for="s in SECCIONES"
         :key="s.id"
         class="pestana"
-        :class="{ activa: s.id === activa.id }"
+        :class="{ activa: s.id === activa.id, avanzada: s.avanzada }"
         :aria-current="s.id === activa.id ? 'page' : undefined"
         :title="s.ayuda"
         @click="router.replace({ query: { seccion: s.id } })"
@@ -31,7 +34,7 @@ const activa = computed(() => SECCIONES.find((s) => s.id === route.query.seccion
     </nav>
     <div class="contenido">
       <Transition name="seccion" mode="out-in">
-        <component :is="activa.vista" :key="activa.id" />
+        <component :is="activa.vista" :key="activa.id" v-bind="activa.props" />
       </Transition>
     </div>
   </div>
@@ -48,6 +51,8 @@ const activa = computed(() => SECCIONES.find((s) => s.id === route.query.seccion
   padding: 0 14px; font-size: var(--font-size-sm); color: var(--color-text-secondary);
   box-shadow: inset 0 -2px 0 transparent; transition: color 200ms ease, box-shadow 200ms ease;
 }
+.pestana.avanzada { font-size: var(--font-size-xs); color: var(--color-text-disabled); }
+.pestana.avanzada:first-of-type, .pestana:not(.avanzada) + .pestana.avanzada { margin-left: auto; }
 .pestana:hover { color: var(--color-text-primary); }
 .pestana.activa { color: var(--color-text-primary); font-weight: 600; box-shadow: inset 0 -2px 0 var(--color-accent); }
 /* Las vistas internas calculan su alto restando --header-height: acá es la barra de pestañas. */

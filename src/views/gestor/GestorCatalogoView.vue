@@ -45,6 +45,8 @@ const COLORES = ['#7B2D8B','#2458A6','#1B6CA8','#C85A00','#334155','#1A7A4A','#6
 
 // ── Store ──────────────────────────────────────────────────────────────────
 
+const props = defineProps<{ modo: 'bombas' | 'productos' }>()
+
 const store = useCatalogoStore()
 
 // ── Helpers de nodo (acceso al árbol genérico) ────────────────────────────
@@ -61,8 +63,11 @@ const busqueda = ref('')
 
 // ── Datos derivados ────────────────────────────────────────────────────────
 
+/** Categorías que el sistema usa para armar el árbol de bombas; no son productos que se coticen solos. */
+const TIPOS_INTERNOS_DE_BOMBA = ['familia-bomba', 'modelo-bomba']
+
 const tipos = computed<Tipo[]>(() => {
-  const raw = (store.arbol as any)?.tipos ?? []
+  const raw = ((store.arbol as any)?.tipos ?? []).filter((t: any) => !TIPOS_INTERNOS_DE_BOMBA.includes(String(t.id)))
   return raw.map((t: any, i: number) => ({ id: String(t.id), nombre: t.nombre, color: t.color ?? COLORES[i % COLORES.length] }))
 })
 
@@ -125,6 +130,16 @@ const busqHits = computed<Set<string> | null>(() => {
   const q = busqueda.value.trim().toLowerCase()
   if (!q) return null
   const hits = new Set<string>()
+  if (props.modo === 'bombas') {
+    familias.value.forEach((f) => {
+      const coinciden = f.nombre.toLowerCase().includes(q)
+        ? f.modelos
+        : f.modelos.filter((m) => m.nombre.toLowerCase().includes(q) || m.descripcion?.toLowerCase().includes(q))
+      coinciden.forEach((m) => hits.add(m.id))
+      if (coinciden.length || f.nombre.toLowerCase().includes(q)) hits.add(`fam:${f.id}`)
+    })
+    return hits
+  }
   tipos.value.forEach((t) => {
     let tipoMatch = t.nombre.toLowerCase().includes(q)
     plantillasDeTipo(t.id).forEach((p) => {
@@ -160,6 +175,22 @@ function toggle(id: string) {
   abiertos.value = s
 }
 
+function abrir(id: string) {
+  if (!abiertos.value.has(id)) toggle(id)
+}
+
+/** Otros productos que comparten una opción o un texto: editarlo los cambia a todos. */
+function otrosQueUsan(campo: 'ejes' | 'bloques', id: string): string {
+  return plantillas.value
+    .filter((p) => p.id !== activaPlantilla.value?.id && p[campo].includes(id))
+    .map((p) => p.nombre)
+    .join(', ')
+}
+
+const productosDeLaFamilia = computed(() =>
+  activaFamilia.value ? plantillas.value.filter((p) => p.familiasPermitidas.includes(activaFamilia.value!.id)) : [],
+)
+
 function visible(id: string) { return !busqHits.value || busqHits.value.has(id) }
 
 // ── Carga ──────────────────────────────────────────────────────────────────
@@ -187,7 +218,6 @@ async function recargarYResel(fn: () => void) {
 
 function selTipo(id: string) { sel.value = { kind: 'tipo', tipoId: id }; resetEdit() }
 function selPlantilla(id: string) { sel.value = { kind: 'plantilla', plantillaId: id }; resetEdit() }
-function selPlantillaYAbrir(id: string) { selPlantilla(id); if (!abiertos.value.has(`pl:${id}`)) toggle(`pl:${id}`) }
 function selFamilia(id: string) { sel.value = { kind: 'familia', familiaId: id }; resetEdit() }
 function selModelo(familiaId: string, modeloId: string) { sel.value = { kind: 'modelo', familiaId, modeloId }; resetEdit() }
 
@@ -842,112 +872,76 @@ function confirmarEliminar() {
       <!-- Búsqueda -->
       <div class="arbol-search">
         <svg viewBox="0 0 20 20" fill="none"><circle cx="9" cy="9" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M15 15l-3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-        <input v-model="busqueda" type="search" placeholder="Buscar tipo, familia o modelo…" />
+        <input v-model="busqueda" type="search" :placeholder="modo === 'bombas' ? 'Buscar familia o modelo…' : 'Buscar producto…'" />
       </div>
 
       <div v-if="store.cargando" class="side-msg">Cargando catálogo…</div>
       <div v-else-if="store.error" class="side-msg side-msg--error">{{ store.error }}</div>
 
-      <ul v-else class="nivel-0">
-        <!-- TIPOS -->
-        <li v-for="tipo in tipos" :key="tipo.id" v-show="visible(tipo.id)">
-          <!-- Fila del tipo -->
+      <ul v-else-if="modo === 'bombas'" class="nivel-0">
+        <li v-for="f in familias" :key="f.id" v-show="visible(`fam:${f.id}`)">
           <div class="nodo-row">
-            <button class="nodo-tipo" @click="toggle(tipo.id)">
-              <span class="chevron" :class="{ abierto: abiertos.has(tipo.id) }">
-                <svg viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              </span>
-              <span class="punto" :style="{ background: tipo.color }"></span>
-              <span class="nodo-nombre">{{ tipo.nombre }}</span>
-              <span class="nodo-count">{{ plantillasDeTipo(tipo.id).length }}</span>
-            </button>
-            <button class="nodo-edit-btn" :class="{ activo: sel?.kind === 'tipo' && sel.tipoId === tipo.id }" title="Editar tipo" @click.stop="selTipo(tipo.id)">
-              <svg viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-9 9H2v-3L11 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+            <button class="nodo-tipo" :class="{ activo: sel?.kind === 'familia' && sel.familiaId === f.id }" @click="selFamilia(f.id); abrir(`fam:${f.id}`)">
+              <span class="chevron" :class="{ abierto: abiertos.has(`fam:${f.id}`) }"><svg viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="nodo-nombre">{{ f.nombre }}</span>
+              <span class="nodo-count">{{ f.modelos.length }}</span>
             </button>
           </div>
-
-          <!-- Plantillas del tipo -->
           <Transition name="desplegar">
-            <ul v-if="abiertos.has(tipo.id)" class="nivel-1">
-              <li v-for="p in plantillasDeTipo(tipo.id)" :key="p.id" v-show="visible(`pl:${p.id}`)">
-                <div class="nodo-row">
-                  <!-- Plantilla con bomba = rama colapsable + seleccionable -->
-                  <div v-if="p.requiereBomba" class="nodo-rama-split" :class="{ activo: sel?.kind === 'plantilla' && sel.plantillaId === p.id }">
-                    <button class="nodo-rama-chevron" @click="toggle(`pl:${p.id}`)">
-                      <span class="chevron" :class="{ abierto: abiertos.has(`pl:${p.id}`) }">
-                        <svg viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                      </span>
-                    </button>
-                    <button class="nodo-rama-nombre" @click="selPlantillaYAbrir(p.id)">
-                      <span class="nodo-texto">
-                        <span class="nodo-nombre">{{ p.nombre }}</span>
-                        <span v-if="p.descripcion" class="nodo-desc">{{ p.descripcion }}</span>
-                      </span>
-                      <span class="nodo-count">{{ p.familiasPermitidas.length }}</span>
-                    </button>
-                  </div>
-                  <!-- Plantilla sin bomba = hoja -->
-                  <button v-else class="nodo-hoja" :class="{ activo: sel?.kind === 'plantilla' && sel.plantillaId === p.id }" @click="selPlantilla(p.id)">
-                    <span class="nodo-texto">
-                      <span class="nodo-nombre">{{ p.nombre }}</span>
-                      <span v-if="p.descripcion" class="nodo-desc">{{ p.descripcion }}</span>
-                    </span>
-                  </button>
-                  <button class="nodo-edit-btn" :class="{ activo: sel?.kind === 'plantilla' && sel.plantillaId === p.id }" title="Editar plantilla" @click.stop="selPlantilla(p.id)">
-                    <svg viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-9 9H2v-3L11 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                  </button>
-                </div>
-
-                <!-- Familias (si requiereBomba) -->
-                <Transition name="desplegar">
-                  <ul v-if="p.requiereBomba && abiertos.has(`pl:${p.id}`)" class="nivel-2">
-                    <li v-for="f in familiasDePermitidas(p.familiasPermitidas)" :key="f.id" v-show="visible(`fam:${f.id}`)">
-                      <div class="nodo-row">
-                        <button class="nodo-rama nodo-n2" @click="toggle(`fam:${f.id}:${p.id}`)">
-                          <span class="chevron" :class="{ abierto: abiertos.has(`fam:${f.id}:${p.id}`) }">
-                            <svg viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                          </span>
-                          <span class="nodo-texto"><span class="nodo-nombre">{{ f.nombre }}</span></span>
-                          <span class="nodo-count">{{ f.modelos.length }}</span>
-                        </button>
-                        <button class="nodo-edit-btn" :class="{ activo: sel?.kind === 'familia' && sel.familiaId === f.id }" title="Editar familia" @click.stop="selFamilia(f.id)">
-                          <svg viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-9 9H2v-3L11 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                        </button>
-                      </div>
-                      <!-- Modelos -->
-                      <Transition name="desplegar">
-                        <ul v-if="abiertos.has(`fam:${f.id}:${p.id}`)" class="nivel-3">
-                          <li v-for="m in f.modelos" :key="m.id" v-show="visible(m.id)">
-                            <button class="nodo-hoja nodo-modelo" :class="{ activo: sel?.kind === 'modelo' && sel.modeloId === m.id }" @click="selModelo(f.id, m.id)">
-                              <span class="nodo-texto">
-                                <span class="nodo-nombre">{{ m.nombre }}</span>
-                                <span v-if="m.descripcion" class="nodo-desc">{{ m.descripcion }}</span>
-                              </span>
-                            </button>
-                          </li>
-                        </ul>
-                      </Transition>
-                    </li>
-                  </ul>
-                </Transition>
+            <ul v-if="abiertos.has(`fam:${f.id}`)" class="nivel-1">
+              <li v-for="m in f.modelos" :key="m.id" v-show="visible(m.id)">
+                <button class="nodo-hoja nodo-modelo" :class="{ activo: sel?.kind === 'modelo' && sel.modeloId === m.id }" @click="selModelo(f.id, m.id)">
+                  <span class="nodo-texto">
+                    <span class="nodo-nombre">{{ m.nombre }}</span>
+                    <span v-if="m.descripcion" class="nodo-desc">{{ m.descripcion }}</span>
+                  </span>
+                </button>
               </li>
-
-              <!-- + Nueva plantilla en este tipo -->
               <li>
-                <button class="nodo-agregar" @click="nuevaPlantillaTipoId = tipo.id; modoEdicion = 'nueva-plantilla'; editForm = { id: '', nombre: '', descripcion: '' }; sel = null">
+                <button class="nodo-agregar" @click="nuevoModeloFamiliaId = f.id; modoEdicion = 'nuevo-modelo'; editForm = { id: '', nombre: '' }; sel = null">
                   <svg viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-                  Nueva plantilla
+                  Nuevo modelo
                 </button>
               </li>
             </ul>
           </Transition>
         </li>
+      </ul>
 
-        <!-- + Nuevo tipo -->
+      <ul v-else class="nivel-0">
+        <li v-for="tipo in tipos" :key="tipo.id" v-show="visible(tipo.id)">
+          <div class="nodo-row">
+            <button class="nodo-tipo" @click="toggle(tipo.id)">
+              <span class="chevron" :class="{ abierto: abiertos.has(tipo.id) }"><svg viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="punto" :style="{ background: tipo.color }"></span>
+              <span class="nodo-nombre">{{ tipo.nombre }}</span>
+              <span class="nodo-count">{{ plantillasDeTipo(tipo.id).length }}</span>
+            </button>
+            <button class="nodo-edit-btn" :class="{ activo: sel?.kind === 'tipo' && sel.tipoId === tipo.id }" title="Editar categoría" @click.stop="selTipo(tipo.id)"><svg viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-9 9H2v-3L11 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg></button>
+          </div>
+          <Transition name="desplegar">
+            <ul v-if="abiertos.has(tipo.id)" class="nivel-1">
+              <li v-for="p in plantillasDeTipo(tipo.id)" :key="p.id" v-show="visible(`pl:${p.id}`)">
+                <button class="nodo-hoja" :class="{ activo: sel?.kind === 'plantilla' && sel.plantillaId === p.id }" @click="selPlantilla(p.id)">
+                  <span class="nodo-texto">
+                    <span class="nodo-nombre">{{ p.nombre }}</span>
+                    <span v-if="p.descripcion" class="nodo-desc">{{ p.descripcion }}</span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="nodo-agregar" @click="nuevaPlantillaTipoId = tipo.id; modoEdicion = 'nueva-plantilla'; editForm = { id: '', nombre: '', descripcion: '' }; sel = null">
+                  <svg viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+                  Nuevo producto
+                </button>
+              </li>
+            </ul>
+          </Transition>
+        </li>
         <li>
           <button class="nodo-agregar nodo-agregar--root" @click="modoEdicion = 'nuevo-tipo'; editForm = { nombre: '' }; sel = null">
             <svg viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            Nuevo tipo de ítem
+            Nueva categoría
           </button>
         </li>
       </ul>
@@ -960,15 +954,15 @@ function confirmarEliminar() {
       <!-- Sin selección -->
       <div v-if="!sel && !modoEdicion" class="detail-vacio">
         <svg viewBox="0 0 48 48" fill="none" class="vacio-icon"><rect x="6" y="8" width="36" height="32" rx="4" stroke="currentColor" stroke-width="2"/><path d="M14 18h20M14 24h20M14 30h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-        <p>Seleccioná un elemento del árbol para editarlo, o usá los botones <strong>+</strong> para agregar.</p>
+        <p>{{ modo === 'bombas' ? 'Elegí una familia o un modelo de bomba para editarlo.' : 'Elegí un producto para editar sus textos y opciones.' }}</p>
       </div>
 
       <!-- ── Formularios "nuevo" ──────────────────────────────────────── -->
 
       <template v-if="modoEdicion === 'nuevo-tipo'">
         <div class="detail-header"><div>
-          <span class="detail-breadcrumb">Nuevo tipo de ítem</span>
-          <h2 class="detail-title">Crear tipo</h2>
+          <span class="detail-breadcrumb">Nueva categoría de producto</span>
+          <h2 class="detail-title">Crear categoría</h2>
         </div></div>
         <div class="detail-card">
           <div class="field"><label class="field-label">Nombre</label><input v-model="editForm.nombre" type="text" class="field-input" placeholder="Ej.: Sistemas de polímero" /></div>
@@ -983,8 +977,8 @@ function confirmarEliminar() {
 
       <template v-if="modoEdicion === 'nueva-plantilla'">
         <div class="detail-header"><div>
-          <span class="detail-breadcrumb">Nueva plantilla en {{ tipoPorId(nuevaPlantillaTipoId)?.nombre }}</span>
-          <h2 class="detail-title">Crear plantilla</h2>
+          <span class="detail-breadcrumb">Nuevo producto en {{ tipoPorId(nuevaPlantillaTipoId)?.nombre }}</span>
+          <h2 class="detail-title">Crear producto</h2>
         </div></div>
         <div class="detail-card">
           <div class="field"><label class="field-label">ID / Código</label><input v-model="editForm.id" type="text" class="field-input field-input--mono" placeholder="Ej.: SQS-FA" /></div>
@@ -1020,7 +1014,7 @@ function confirmarEliminar() {
       <template v-if="activoTipo">
         <div class="detail-header">
           <div>
-            <span class="detail-breadcrumb">Tipo · {{ activoTipo.id }}</span>
+            <span class="detail-breadcrumb">Categoría · {{ activoTipo.id }}</span>
             <h2 class="detail-title">{{ activoTipo.nombre }}</h2>
           </div>
           <div style="display:flex;gap:8px">
@@ -1040,7 +1034,7 @@ function confirmarEliminar() {
         </div>
 
         <div class="detail-card">
-          <h3 class="detail-section-title">Plantillas en este tipo ({{ plantillasDeTipo(activoTipo.id).length }})</h3>
+          <h3 class="detail-section-title">Productos de esta categoría ({{ plantillasDeTipo(activoTipo.id).length }})</h3>
           <div v-if="plantillasDeTipo(activoTipo.id).length" class="item-list">
             <div v-for="p in plantillasDeTipo(activoTipo.id)" :key="p.id" class="item-row" @click="selPlantilla(p.id)">
               <div>
@@ -1050,7 +1044,7 @@ function confirmarEliminar() {
               <span v-if="p.requiereBomba" class="tag-bomba">con bomba</span>
             </div>
           </div>
-          <p v-else class="detail-vacio-inline">Sin plantillas. Usá "+ Nueva plantilla" en el árbol.</p>
+          <p v-else class="detail-vacio-inline">Sin productos. Usá "+ Nuevo producto" en la lista.</p>
         </div>
       </template>
 
@@ -1058,13 +1052,13 @@ function confirmarEliminar() {
       <template v-if="activaPlantilla">
         <div class="detail-header">
           <div>
-            <span class="detail-breadcrumb">Plantilla · {{ activaPlantilla.id }}</span>
+            <span class="detail-breadcrumb">Producto · {{ activaPlantilla.id }}</span>
             <h2 class="detail-title">{{ activaPlantilla.nombre }}</h2>
             <p v-if="activaPlantilla.descripcion" class="detail-desc">{{ activaPlantilla.descripcion }}</p>
           </div>
           <div style="display:flex;gap:8px">
             <button class="btn btn--ghost btn--sm" @click="abrirEdicion('plantilla', { nombre: activaPlantilla.nombre, descripcion: activaPlantilla.descripcion ?? '' })">Editar nombre</button>
-            <button class="btn btn--ghost btn--sm btn--danger" @click="pedirConfirmacion(`¿Eliminar la plantilla «${activaPlantilla.nombre}»?`, () => eliminarPlantilla(activaPlantilla!))">Eliminar</button>
+            <button class="btn btn--ghost btn--sm btn--danger" @click="pedirConfirmacion(`¿Eliminar el producto «${activaPlantilla.nombre}»?`, () => eliminarPlantilla(activaPlantilla!))">Eliminar</button>
           </div>
         </div>
 
@@ -1082,7 +1076,7 @@ function confirmarEliminar() {
         <!-- Textos generales de la plantilla -->
         <div class="detail-card">
           <h3 class="detail-section-title">Textos generales</h3>
-          <p class="field-label" style="margin-bottom:var(--space-2)">Aparecen en el PDF para todos los ítems de esta plantilla. Un párrafo por línea.</p>
+          <p class="field-label" style="margin-bottom:var(--space-2)">Aparecen en el PDF para todos los ítems de este producto. Un párrafo por línea.</p>
           <div class="parrafos-editor">
             <div v-for="(_, idx) in parrafosEdit" :key="idx" class="parrafo-row">
               <textarea v-model="parrafosEdit[idx]" class="field-input parrafo-input" rows="2" placeholder="Párrafo de descripción…"></textarea>
@@ -1101,7 +1095,7 @@ function confirmarEliminar() {
 
         <div v-if="activaPlantilla.usaNomenclador" class="detail-card">
           <h3 class="detail-section-title">Nomenclador de sistemas (BT.0001)</h3>
-          <p class="field-label" style="margin-bottom:var(--space-3)">Las opciones de esta plantilla (tipo de sistema, módulo, tanque, accesorios…) y el texto que cada una agrega a la oferta salen del nomenclador, que es el mismo para todas las plantillas que lo usan.</p>
+          <p class="field-label" style="margin-bottom:var(--space-3)">Las opciones de este producto (tipo de sistema, módulo, tanque, accesorios…) y el texto que cada una agrega a la oferta se cargan en el nomenclador.</p>
           <RouterLink class="btn btn--ghost btn--sm" :to="{ query: { seccion: 'sistemas' } }">Editar en Sistemas</RouterLink>
         </div>
 
@@ -1109,12 +1103,12 @@ function confirmarEliminar() {
         <div class="detail-card">
           <div class="card-head">
             <h3 class="detail-section-title">Otras opciones ({{ ejesEnPlantillaDetalle.length }})</h3>
-            <button class="btn btn--ghost btn--sm" @click="showNuevoEje = !showNuevoEje">+ Agregar eje</button>
+            <button class="btn btn--ghost btn--sm" @click="showNuevoEje = !showNuevoEje">+ Agregar opción</button>
           </div>
           <Transition name="slide">
             <div v-if="showNuevoEje" class="nuevo-eje-form">
               <div class="field">
-                <label class="field-label">Nombre del eje</label>
+                <label class="field-label">Nombre de la opción</label>
                 <input v-model="nuevoEjeNombre" type="text" class="field-input" placeholder="Ej.: Material de accesorio" />
               </div>
               <div class="field-label" style="margin-top:var(--space-2); margin-bottom:4px; font-size:var(--font-size-xs); color:var(--color-text-secondary)">Opciones (campo / valor)</div>
@@ -1134,7 +1128,7 @@ function confirmarEliminar() {
               </div>
               <button class="btn btn--ghost btn--xs" style="align-self:flex-start" @click="nuevoEjeOpciones.push({ campo: '', valor: '' })">+ Opción</button>
               <div class="form-actions">
-                <button class="btn btn--primary btn--sm" :disabled="!nuevoEjeNombre.trim() || saving" @click="crearYAsociarEje">Crear eje</button>
+                <button class="btn btn--primary btn--sm" :disabled="!nuevoEjeNombre.trim() || saving" @click="crearYAsociarEje">Crear opción</button>
                 <button class="btn btn--ghost btn--sm" @click="showNuevoEje = false; nuevoEjeOpciones = [{ campo: '', valor: '' }]">Cancelar</button>
                 <span v-if="errGuardado" class="err-msg">{{ errGuardado }}</span>
               </div>
@@ -1148,10 +1142,10 @@ function confirmarEliminar() {
               <div class="eje-card-head">
                 <div class="eje-card-info">
                   <span class="eje-card-nombre">{{ eje.nombre }}</span>
-                  <span class="eje-card-id">{{ eje.id }}</span>
+                  <span v-if="otrosQueUsan('ejes', eje.id)" class="compartido">También en: {{ otrosQueUsan('ejes', eje.id) }}</span>
                 </div>
                 <div style="display:flex;gap:4px">
-                  <button class="btn btn--ghost btn--xs btn--danger" :disabled="saving" @click="pedirConfirmacion(`¿Eliminar el eje «${eje.nombre}» del catálogo? Se quitará de todas las plantillas.`, () => eliminarEje(eje.id))">Eliminar</button>
+                  <button class="btn btn--ghost btn--xs btn--danger" :disabled="saving" @click="pedirConfirmacion(`¿Eliminar la opción «${eje.nombre}» del catálogo? Se quitará de todos los productos.`, () => eliminarEje(eje.id))">Eliminar</button>
                 </div>
               </div>
 
@@ -1238,18 +1232,18 @@ function confirmarEliminar() {
               </div>
             </div>
           </div>
-          <p v-else class="detail-vacio-inline">Sin ejes configurados. Usá "+ Agregar eje".</p>
+          <p v-else class="detail-vacio-inline">Sin opciones cargadas. Usá "+ Agregar opción".</p>
         </div>
 
         <!-- Bloques -->
         <div class="detail-card">
           <div class="card-head">
-            <h3 class="detail-section-title">Bloques de texto ({{ bloquesEnPlantilla.length }})</h3>
+            <h3 class="detail-section-title">Textos de la oferta ({{ bloquesEnPlantilla.length }})</h3>
             <button class="btn btn--ghost btn--sm" @click="showNuevoBloque = !showNuevoBloque">+ Agregar</button>
           </div>
           <Transition name="slide">
             <div v-if="showNuevoBloque" class="inline-form">
-              <input v-model="nuevoBloqueNombre" type="text" class="field-input" placeholder="Nombre del bloque (ej.: Garantía)" @keyup.enter="crearYAsociarBloque" />
+              <input v-model="nuevoBloqueNombre" type="text" class="field-input" placeholder="Título del texto (ej.: Garantía)" @keyup.enter="crearYAsociarBloque" />
               <button class="btn btn--primary btn--sm" :disabled="!nuevoBloqueNombre.trim() || saving" @click="crearYAsociarBloque">Crear y agregar</button>
               <button class="btn btn--ghost btn--sm" @click="showNuevoBloque = false">✕</button>
             </div>
@@ -1261,7 +1255,7 @@ function confirmarEliminar() {
                 <div class="eje-card-head">
                   <div class="eje-card-info">
                     <span class="eje-card-nombre">{{ b.titulo }}</span>
-                    <span class="eje-card-id">{{ b.id }}</span>
+                    <span v-if="otrosQueUsan('bloques', b.id)" class="compartido">También en: {{ otrosQueUsan('bloques', b.id) }}</span>
                   </div>
                   <div style="display:flex; gap:4px">
                     <button class="btn btn--ghost btn--xs" :disabled="saving" @click="abrirEditBloque(b)">Editar</button>
@@ -1316,6 +1310,7 @@ function confirmarEliminar() {
           <div>
             <span class="detail-breadcrumb">Familia · {{ activaFamilia.id }}</span>
             <h2 class="detail-title">{{ activaFamilia.nombre }}</h2>
+            <p v-if="productosDeLaFamilia.length" class="detail-desc">Se ofrece en: {{ productosDeLaFamilia.map((p) => p.nombre).join(', ') }}</p>
           </div>
           <div style="display:flex;gap:8px">
             <button class="btn btn--ghost btn--sm" @click="abrirEdicion('familia', { nombre: activaFamilia.nombre })">Editar</button>
@@ -1505,7 +1500,7 @@ function confirmarEliminar() {
   border-right: 1px solid var(--color-neutral-200);
   background: var(--color-surface);
   display: flex; flex-direction: column; gap: var(--space-3);
-  overflow-y: auto; position: sticky; top: var(--header-height);
+  overflow-y: auto; position: sticky; top: 0;
   height: calc(100vh - var(--header-height)); padding: var(--space-4);
 }
 
@@ -1624,6 +1619,7 @@ function confirmarEliminar() {
 }
 .vacio-icon { width: 48px; height: 48px; color: var(--color-neutral-300); }
 .detail-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); }
+.compartido { font-size: var(--font-size-xs); color: var(--color-info); background: var(--color-info-light); padding: 1px 8px; border-radius: var(--radius-full); }
 .detail-breadcrumb { font-size: var(--font-size-xs); color: var(--color-text-disabled); font-family: var(--font-mono); display: block; }
 .detail-title { font-size: var(--font-size-2xl); font-weight: 700; color: var(--color-text-primary); }
 .detail-title--mono { font-family: var(--font-mono); }
