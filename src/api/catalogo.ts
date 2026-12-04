@@ -28,3 +28,7 @@ export function apiGetNodos() {
 export function apiGetOpcionesSistema() {
   return http.get<import('@/types').OpcionSistemaApi[]>('/catalogo/opciones-sistema')
 }
+
+export function apiGetReglasNomenclador() {
+  return http.get<import('@/types').ReglaNomenclador[]>('/catalogo/nomenclador/reglas')
+}

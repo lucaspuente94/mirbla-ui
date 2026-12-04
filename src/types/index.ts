@@ -232,8 +232,72 @@ export interface OpcionSistemaApi {
   textoPdf: string | null
   valorNumerico: number | null
   orden: number
-  activo: boolean
+  seleccion: 'unica' | 'multiple' | null
   hijos: OpcionSistemaApi[]
+}
+
+export interface ReglaNomenclador {
+  id: number
+  objetivo: string
+  tipo: 'solo_si' | 'no_si'
+  posicionId: string
+  codigos: string[]
+  nota: string | null
+}
+
+// ── Administración del nomenclador ─────────────────────────
+export interface CodigoNomenclador {
+  id: string
+  codigo: string
+  descripcionCorta: string
+  descripcionComercial: string | null
+  valorNumerico: number | null
+  listaSubId: number | null
+  orden: number
+  activo: boolean
+}
+
+export interface SubcodigoNomenclador {
+  id: number
+  codigo: string
+  descripcionCorta: string
+  descripcionComercial: string | null
+  valorNumerico: number | null
+  orden: number
+  activo: boolean
+}
+
+export interface PosicionNomenclador {
+  id: string
+  numero: number
+  nombreClave: string
+  etiqueta: string
+  seleccion: 'unica' | 'multiple'
+  activo: boolean
+  codigos: CodigoNomenclador[]
+}
+
+export interface ListaSubNomenclador {
+  id: number
+  nombre: string
+  subcodigos: SubcodigoNomenclador[]
+}
+
+export interface NomencladorAdmin {
+  posiciones: PosicionNomenclador[]
+  listas: ListaSubNomenclador[]
+  reglas: ReglaNomenclador[]
+}
+
+export interface CambioNomenclador {
+  id: number
+  entidad: string
+  entidadId: string
+  accion: string
+  antes: string | null
+  despues: string | null
+  usuario: string
+  fecha: string
 }
 
 // ── PDF ───────────────────────────────────────────────────

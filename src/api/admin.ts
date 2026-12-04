@@ -7,6 +7,12 @@ import type {
   AuditoriaEntry,
   Paginated,
   Rol,
+  NomencladorAdmin,
+  CodigoNomenclador,
+  SubcodigoNomenclador,
+  ListaSubNomenclador,
+  ReglaNomenclador,
+  CambioNomenclador,
 } from '@/types'
 
 // ── Usuarios ───────────────────────────────────────────────
@@ -218,19 +224,68 @@ export function apiEliminarValorEje(ejeId: string, valorId: string) {
   return http.delete(`/admin/catalogo/ejes/${ejeId}/valores/${valorId}`)
 }
 
-// ── Nomenclador (opcion_sistema) ───────────────────────────
-export function apiPatchOpcionSistema(id: string, cambios: Record<string, unknown>) {
-  return http.patch(`/admin/catalogo/opciones-sistema/${id}`, cambios)
+// ── Nomenclador ────────────────────────────────────────────
+export interface CodigoPayload {
+  codigo?: string
+  descripcionCorta: string
+  descripcionComercial: string | null
+  valorNumerico: number | null
+  listaSubId?: number | null
+  activo: boolean
 }
 
-export function apiEliminarOpcionSistema(id: string) {
-  return http.delete(`/admin/catalogo/opciones-sistema/${id}`)
+export type ReglaPayload = Omit<ReglaNomenclador, 'id'>
+
+const NOM = '/admin/nomenclador'
+
+export function apiGetNomenclador() {
+  return http.get<NomencladorAdmin>(NOM)
 }
 
-export function apiCrearOpcionSistema(payload: {
-  id: string; padreId: string | null; posicion: number; nivel: number
-  nombreClave?: string | null; codigo: string; etiqueta: string
-  textoPdf?: string | null; valorNumerico?: number | null; orden: number; activo: boolean
-}) {
-  return http.post('/admin/catalogo/opciones-sistema', payload)
+export function apiActualizarPosicion(id: string, payload: { etiqueta: string; seleccion: string; activo: boolean }) {
+  return http.put(`${NOM}/posiciones/${id}`, payload)
+}
+
+export function apiCrearCodigo(posicionId: string, payload: CodigoPayload) {
+  return http.post<CodigoNomenclador>(`${NOM}/posiciones/${posicionId}/codigos`, payload)
+}
+
+export function apiActualizarCodigo(id: string, payload: CodigoPayload) {
+  return http.put<CodigoNomenclador>(`${NOM}/codigos/${encodeURIComponent(id)}`, payload)
+}
+
+export function apiReordenarCodigos(posicionId: string, ids: string[]) {
+  return http.put(`${NOM}/posiciones/${posicionId}/codigos/orden`, ids)
+}
+
+export function apiCrearListaSub(nombre: string) {
+  return http.post<ListaSubNomenclador>(`${NOM}/listas`, { nombre })
+}
+
+export function apiRenombrarListaSub(id: number, nombre: string) {
+  return http.put(`${NOM}/listas/${id}`, { nombre })
+}
+
+export function apiCrearSubcodigo(listaId: number, payload: CodigoPayload) {
+  return http.post<SubcodigoNomenclador>(`${NOM}/listas/${listaId}/subcodigos`, payload)
+}
+
+export function apiActualizarSubcodigo(id: number, payload: CodigoPayload) {
+  return http.put<SubcodigoNomenclador>(`${NOM}/subcodigos/${id}`, payload)
+}
+
+export function apiReordenarSubcodigos(listaId: number, ids: number[]) {
+  return http.put(`${NOM}/listas/${listaId}/subcodigos/orden`, ids)
+}
+
+export function apiCrearRegla(payload: ReglaPayload) {
+  return http.post<ReglaNomenclador>(`${NOM}/reglas`, payload)
+}
+
+export function apiEliminarRegla(id: number) {
+  return http.delete(`${NOM}/reglas/${id}`)
+}
+
+export function apiHistorialNomenclador(page = 0) {
+  return http.get<Paginated<CambioNomenclador>>(`${NOM}/historial`, { params: { page, size: 30 } })
 }

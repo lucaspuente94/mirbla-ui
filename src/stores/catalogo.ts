@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, shallowRef } from 'vue'
-import { apiGetArbol, apiGetEjes, apiGetBloques, apiGetPlantillas, apiGetFamilias, apiGetNodos, apiGetOpcionesSistema } from '@/api/catalogo'
-import type { NodoCatalogo, FamiliaBombaApi, ModeloBombaApi, TablaDesempenoApi, NodoNavegacion, BombaRef, NodoCatalogoApiDto, OpcionSistemaApi } from '@/types'
+import { computed, ref, shallowRef } from 'vue'
+import { apiGetArbol, apiGetEjes, apiGetBloques, apiGetPlantillas, apiGetFamilias, apiGetNodos, apiGetOpcionesSistema, apiGetReglasNomenclador } from '@/api/catalogo'
+import type { NodoCatalogo, FamiliaBombaApi, ModeloBombaApi, TablaDesempenoApi, NodoNavegacion, BombaRef, NodoCatalogoApiDto, OpcionSistemaApi, ReglaNomenclador } from '@/types'
+import type { Nomenclador } from '@/domain/nomenclador'
 
 const TIPO_COLORES = [
   '#7B2D8B',
@@ -27,6 +28,12 @@ export const useCatalogoStore = defineStore('catalogo', () => {
   const opcionesSistema = ref<OpcionSistemaApi[]>([])
   /** Mapa plano id → nodo para lookup O(1). */
   const opcionesSistemaPlano = ref<Map<string, OpcionSistemaApi>>(new Map())
+  const reglasNomenclador = ref<ReglaNomenclador[]>([])
+  const nomenclador = computed<Nomenclador>(() => ({
+    posiciones: opcionesSistema.value,
+    porId: opcionesSistemaPlano.value,
+    reglas: reglasNomenclador.value,
+  }))
   const cargado = shallowRef(false)
   const cargando = shallowRef(false)
   const error = shallowRef<string | null>(null)
@@ -36,7 +43,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     cargando.value = true
     error.value = null
     try {
-      const [resArbol, resEjes, resBloques, resPlantillas, resFamilias, resNodos, resOpciones] = await Promise.all([
+      const [resArbol, resEjes, resBloques, resPlantillas, resFamilias, resNodos, resOpciones, resReglas] = await Promise.all([
         apiGetArbol(),
         apiGetEjes(),
         apiGetBloques(),
@@ -44,6 +51,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
         apiGetFamilias(),
         apiGetNodos(),
         apiGetOpcionesSistema(),
+        apiGetReglasNomenclador(),
       ])
       arbol.value = resArbol.data
       ejes.value = resEjes.data
@@ -53,6 +61,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
       nodos.value = resNodos.data
       opcionesSistema.value = resOpciones.data
       opcionesSistemaPlano.value = flattenOpcionesSistema(resOpciones.data)
+      reglasNomenclador.value = resReglas.data
       cargado.value = true
     } catch (e: unknown) {
       error.value = e instanceof Error ? e.message : 'Error al cargar catálogo'
@@ -350,6 +359,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
     familias,
     nodos,
     opcionesSistema,
+    nomenclador,
     cargado,
     cargando,
     error,

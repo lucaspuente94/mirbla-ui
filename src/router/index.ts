@@ -90,6 +90,11 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-ejes',
         component: () => import('@/views/gestor/GestorEjesView.vue'),
       },
+      {
+        path: 'nomenclador',
+        name: 'admin-nomenclador',
+        component: () => import('@/views/gestor/GestorNomencladorView.vue'),
+      },
     ],
   },
   // ── GESTOR ───────────────────────────────────────────────

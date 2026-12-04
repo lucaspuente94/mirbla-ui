@@ -36,6 +36,7 @@ const navItems: NavItem[] = [
   { label: 'Dashboard', icon: 'home', to: '/dashboard', roles: ['ADMIN'] },
   { label: 'Cotizaciones', icon: 'doc', to: '/cotizaciones', roles: ['ADMIN'] },
   { label: 'Catálogo', icon: 'grid', to: '/admin/catalogo', roles: ['ADMIN'] },
+  { label: 'Nomenclador', icon: 'sliders', to: '/admin/nomenclador', roles: ['ADMIN'] },
   { label: 'Usuarios', icon: 'users', to: '/admin/usuarios', roles: ['ADMIN'] },
   { label: 'Clientes', icon: 'briefcase', to: '/admin/clientes', roles: ['ADMIN'] },
   { label: 'Parámetros', icon: 'sliders', to: '/admin/parametrias', roles: ['ADMIN'] },
