@@ -51,7 +51,7 @@ export const useCatalogoStore = defineStore('catalogo', () => {
         apiGetFamilias(),
         apiGetNodos(),
         apiGetOpcionesSistema(),
-        apiGetReglasNomenclador(),
+        apiGetReglasNomenclador().catch(() => ({ data: [] as ReglaNomenclador[] })),
       ])
       arbol.value = resArbol.data
       ejes.value = resEjes.data
