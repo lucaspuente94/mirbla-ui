@@ -1,9 +1,10 @@
 import http from './http'
 import type {
   CotizacionResumen,
+  BombaRef,
   CotizacionDetalle,
+  CotizacionGuardada,
   EncabezadoCotizacion,
-  ItemCotizacion,
   Paginated,
   PdfResponse,
 } from '@/types'
@@ -14,7 +15,7 @@ export function apiListarCotizaciones(params?: { page?: number; size?: number; e
 }
 
 // ── Crear ──────────────────────────────────────────────────
-export function apiCrearCotizacion(payload: EncabezadoCotizacion & Record<string, unknown>) {
+export function apiCrearCotizacion(payload: Partial<EncabezadoCotizacion> & Record<string, unknown>) {
   return http.post<CotizacionDetalle>('/cotizaciones', payload)
 }
 
@@ -23,22 +24,53 @@ export function apiGetCotizacion(id: number) {
   return http.get<CotizacionDetalle>(`/cotizaciones/${id}`)
 }
 
+/** La cotización tal como quedó guardada: es lo que imprime el PDF. */
+export function apiGetCotizacionGuardada(id: number) {
+  return http.get<CotizacionGuardada>(`/cotizaciones/${id}`)
+}
+
 // ── Encabezado ─────────────────────────────────────────────
 export function apiActualizarEncabezado(id: number, payload: Partial<EncabezadoCotizacion>) {
   return http.put<CotizacionDetalle>(`/cotizaciones/${id}/encabezado`, payload)
 }
 
 // ── Ítems ──────────────────────────────────────────────────
-export function apiAgregarItem(id: number, payload: Omit<ItemCotizacion, 'id' | 'numeroDisplay'>) {
-  return http.post<ItemCotizacion>(`/cotizaciones/${id}/items`, payload)
+/** Lo que se guarda de un ítem; el servidor resuelve los textos y devuelve la cotización completa. */
+export interface ItemPayload {
+  plantillaId: string
+  relacion: string
+  cantidad: number
+  tag: string | null
+  detallePuntual: string | null
+  opciones: Record<string, string>
+  bomba: BombaRef | null
+  campos: Record<string, unknown>
+  bloquesExcluidos: string[]
+  detallesBloque: Record<string, string>
 }
 
-export function apiActualizarItem(
-  id: number,
-  itemId: number,
-  payload: Partial<ItemCotizacion>
-) {
-  return http.put<ItemCotizacion>(`/cotizaciones/${id}/items/${itemId}`, payload)
+export function apiAgregarItem(id: number, payload: ItemPayload) {
+  return http.post<CotizacionGuardada>(`/cotizaciones/${id}/items`, payload)
+}
+
+export function apiActualizarItem(id: number, itemId: number, payload: ItemPayload) {
+  return http.put<CotizacionGuardada>(`/cotizaciones/${id}/items/${itemId}`, payload)
+}
+
+export function apiReordenarItems(id: number, itemIds: number[]) {
+  return http.put<CotizacionGuardada>(`/cotizaciones/${id}/items/orden`, { itemIds })
+}
+
+export interface NotaPayload {
+  tipo: 'aclaracion' | 'desvio'
+  origen: 'biblioteca' | 'especifica'
+  notaBibliotecaId: number | null
+  texto: string
+  orden: number
+}
+
+export function apiActualizarNotas(id: number, notas: NotaPayload[]) {
+  return http.put<CotizacionGuardada>(`/cotizaciones/${id}/notas`, { notas })
 }
 
 export function apiEliminarItem(id: number, itemId: number) {

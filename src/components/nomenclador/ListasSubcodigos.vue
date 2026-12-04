@@ -4,6 +4,7 @@ import {
   apiActualizarSubcodigo,
   apiCrearListaSub,
   apiCrearSubcodigo,
+  apiEliminarListaSub,
   apiEliminarSubcodigo,
   apiRenombrarListaSub,
   apiReordenarSubcodigos,
@@ -21,6 +22,7 @@ const { nomenclador, guardar } = useNomencladorAdmin()
 
 const nombreNueva = shallowRef<string | null>(null)
 const arrastrado = shallowRef<number | null>(null)
+const borradoArmado = shallowRef(false)
 
 const listas = computed(() => nomenclador.value?.listas ?? [])
 const lista = computed(() => listas.value.find((l) => l.id === listaId.value) ?? listas.value[0] ?? null)
@@ -43,6 +45,17 @@ function renombrar(nombre: string) {
   const actual = lista.value!
   if (!nombre.trim() || nombre.trim() === actual.nombre) return
   guardar(() => apiRenombrarListaSub(actual.id, nombre.trim()))
+}
+
+async function eliminarLista() {
+  if (!borradoArmado.value) {
+    borradoArmado.value = true
+    setTimeout(() => (borradoArmado.value = false), 3000)
+    return
+  }
+  borradoArmado.value = false
+  const id = lista.value!.id
+  if (await guardar(() => apiEliminarListaSub(id))) listaId.value = null
 }
 
 async function crearLista() {
@@ -86,7 +99,16 @@ function soltarEn(hasta: number) {
 
     <Transition name="lista" mode="out-in">
       <div v-if="lista" :key="lista.id" class="editor">
-        <input class="titulo" :value="lista.nombre" aria-label="Nombre de la lista" @change="renombrar(($event.target as HTMLInputElement).value)" />
+        <header class="cab">
+          <input class="titulo" :value="lista.nombre" aria-label="Nombre de la lista" @change="renombrar(($event.target as HTMLInputElement).value)" />
+          <button
+            class="borrar"
+            :class="{ armado: borradoArmado }"
+            :disabled="usosDeLaLista.length > 0"
+            :title="usosDeLaLista.length ? 'Para eliminarla, primero quitásela a los códigos que la ofrecen' : undefined"
+            @click="eliminarLista"
+          >{{ borradoArmado ? `¿Eliminar con sus ${lista.subcodigos.length} sub-códigos?` : 'Eliminar lista' }}</button>
+        </header>
 
         <p v-if="usosDeLaLista.length" class="usada">
           La ofrecen:
@@ -154,6 +176,16 @@ function soltarEn(hasta: number) {
 }
 .titulo:hover { border-color: var(--color-neutral-300); }
 .titulo:focus { border-color: var(--color-primary); background: var(--color-surface); }
+.cab { display: flex; align-items: center; gap: var(--space-3); }
+.cab .titulo { flex: 1; min-width: 0; }
+.borrar {
+  padding: 5px 10px; border-radius: var(--radius-md); font-size: var(--font-size-xs); color: var(--color-text-secondary); white-space: nowrap;
+  transition: background 200ms ease, color 200ms ease, transform 120ms var(--ease-enter);
+}
+.borrar:hover { color: var(--color-error); background: var(--color-error-light); }
+.borrar:active { transform: scale(0.97); }
+.borrar.armado { color: var(--color-error); background: var(--color-error-light); font-weight: 600; }
+.borrar:disabled { opacity: 0.4; cursor: not-allowed; }
 .usada { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: var(--space-2) 0 var(--space-3); padding: 6px 10px; border-radius: var(--radius-md); background: var(--color-info-light); color: var(--color-info); font-size: var(--font-size-sm); }
 .usada--nadie { background: var(--color-warning-light); color: var(--color-warning); }
 .uso { padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-surface); color: var(--color-info); font-size: var(--font-size-xs); transition: transform 120ms var(--ease-enter), box-shadow 200ms ease; }

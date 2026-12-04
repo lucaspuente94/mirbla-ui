@@ -50,12 +50,13 @@ const golpes = computed(() => (borrador.value?.bomba ? catalogoStore.opcionesGol
 const cabezales = computed(() => (borrador.value?.bomba ? catalogoStore.opcionesCabezal(borrador.value.bomba.familiaId, borrador.value.bomba.modeloId, borrador.value.bomba.golpes) : []))
 const datosBomba = computed(() => (borrador.value?.bomba ? catalogoStore.desempenoBomba(borrador.value.bomba) : null))
 
-const resuelto = ref(null)
+const resueltoDelServidor = ref(null)
 const resolviendoItem = ref(false)
+const resuelto = computed(() => adaptarItemResuelto(resueltoDelServidor.value, borrador.value))
 
 async function resolverItemAsync() {
   if (!borrador.value) {
-    resuelto.value = null
+    resueltoDelServidor.value = null
     return
   }
   resolviendoItem.value = true
@@ -68,10 +69,9 @@ async function resolverItemAsync() {
       camposAdicionales: borrador.value.campos ?? {},
     }
     const { data } = await apiResolverItem(payload, props.etiqueta)
-    const svgKey = familia.value?.svgKey ?? (plantilla.value)?.svgKey ?? null
-    resuelto.value = adaptarItemResuelto(data, borrador.value, svgKey)
+    resueltoDelServidor.value = data
   } catch {
-    resuelto.value = null
+    resueltoDelServidor.value = null
   } finally {
     resolviendoItem.value = false
   }
@@ -83,8 +83,6 @@ watch(
     opciones: borrador.value.opciones,
     bomba: borrador.value.bomba,
     campos: borrador.value.campos,
-    bloquesExcluidos: borrador.value.bloquesExcluidos,
-    detallesBloque: borrador.value.detallesBloque,
   }),
   () => { resolverItemAsync() },
   { immediate: true },
@@ -93,39 +91,14 @@ watch(
 watch(() => props.unidades, () => { resolverItemAsync() }, { deep: true })
 watch(() => props.etiqueta, () => { resolverItemAsync() })
 
-// El back arma las secciones del nomenclador (nom_Px); acá solo se suma el detalle puntual
-// y el texto de los ejes que todavía no pasaron al nomenclador.
-const resueltoConEjeTextos = computed(() => {
-  if (!resuelto.value || !borrador.value) return resuelto.value
-  const detalles = borrador.value.detallesEje ?? {}
-  const detallePorBloque = new Map(
-    catalogoStore.opcionesSistema.map((p) => ['nom_' + p.id, detalles[p.nombreClave] ?? '']),
-  )
-  const bloques = resuelto.value.bloques.map((b) =>
-    detallePorBloque.get(b.id) ? { ...b, detalle: detallePorBloque.get(b.id) } : b,
-  )
-  for (const ejeId of ejesPlantilla.value) {
-    if (esArbolNuevo(ejeId)) continue
-    const eje = getEje(ejeId)
-    const valor = eje?.valores?.find((v) => v.id === borrador.value.opciones?.[ejeId])
-    const detalleEje = detalles[ejeId] ?? ''
-    if (!valor?.textoComercial && !detalleEje) continue
-    bloques.push({
-      id: 'eje_texto_' + ejeId,
-      titulo: eje?.nombre ?? ejeId,
-      incluido: true,
-      activado: true,
-      parrafos: valor?.textoComercial ? [valor.textoComercial] : [],
-      bullets: [],
-      tabla: null,
-      flags: [],
-      detalle: detalleEje,
-    })
-  }
-  return { ...resuelto.value, bloques }
-})
+const flujo = computed(() => (resuelto.value ? construirFlujoItem(resuelto.value, { unidades: props.unidades }) : []))
 
-const flujo = computed(() => (resueltoConEjeTextos.value ? construirFlujoItem(resueltoConEjeTextos.value, { unidades: props.unidades }) : []))
+/** Sección del documento que sale de una opción; null si lo elegido no imprime texto. */
+function seccionDe(ejeId) {
+  const posicion = posicionDe(ejeId)
+  const id = posicion ? `nom_${posicion.id}` : `eje_${ejeId}`
+  return resuelto.value?.bloques.some((b) => b.id === id) ? id : null
+}
 
 const ALTO_UTIL = 955
 const { paginas, contenedorMedicion } = usePaginacion(flujo, { altoUtil: ALTO_UTIL })
@@ -146,13 +119,6 @@ function ajustarAncho() {
   zoomManual.value = null
 }
 const altoHojas = computed(() => `calc(${paginas.value.length} * 1123px * ${escala.value} + ${Math.max(paginas.value.length - 1, 0) * 16}px)`)
-
-const bloquesPlantilla = computed(() => {
-  if (!plantilla.value) return []
-  const bloqueIds = (plantilla.value).bloques ?? []
-  return bloqueIds.map((id) => catalogoStore.bloquePorId(id)).filter(Boolean)
-})
-const bloqueOmitido = (id) => resueltoConEjeTextos.value && !resueltoConEjeTextos.value.bloques.some((b) => b.id === id)
 
 const ejesPlantilla = computed(() => {
   if (!plantilla.value) return []
@@ -206,7 +172,7 @@ function seleccionarHoja(hoja) {
   }
   const previo = borrador.value
   borrador.value = catalogoStore.nuevoItemDesdeHoja(hoja)
-  if (previo) Object.assign(borrador.value, { id: previo.id, cantidad: previo.cantidad, tag: previo.tag, relacion: { ...previo.relacion }, detalle: previo.detalle, detallesEje: { ...previo.detallesEje } })
+  if (previo) Object.assign(borrador.value, { id: previo.id, backendId: previo.backendId, cantidad: previo.cantidad, tag: previo.tag, relacion: { ...previo.relacion }, detalle: previo.detalle })
 }
 
 const procesoTexto = computed(() => (props.proceso ? `${caudal(props.proceso.caudalMin, props.unidades.caudal)} – ${caudal(props.proceso.caudalMax, props.unidades.caudal)} · ${presion(props.proceso.presionBar, props.unidades.presion)}` : ''))
@@ -257,14 +223,6 @@ function setGolpes(g) {
   const cabs = catalogoStore.opcionesCabezal(borrador.value.bomba.familiaId, borrador.value.bomba.modeloId, g)
   if (!cabs.includes(borrador.value.bomba.cabezal)) borrador.value.bomba.cabezal = cabs[0]
 }
-
-function toggleBloque(id) {
-  const arr = borrador.value.bloquesExcluidos
-  const i = arr.indexOf(id)
-  i === -1 ? arr.push(id) : arr.splice(i, 1)
-}
-
-const detalleAbierto = ref({})
 
 function guardar() {
   if (!borrador.value) return
@@ -341,6 +299,10 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
         </div>
 
         <template v-else>
+          <TransitionGroup name="aviso" tag="ul" class="avisos" aria-live="polite">
+            <li v-for="aviso in resuelto?.avisos ?? []" :key="aviso" class="aviso">{{ aviso }}</li>
+          </TransitionGroup>
+
           <!-- Bomba -->
           <fieldset v-if="plantilla?.requiereBomba" class="grupo">
             <legend>Bomba</legend>
@@ -427,7 +389,7 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
                 @click="borrador.opciones[ejeId] === v.id ? (delete borrador.opciones[ejeId]) : (borrador.opciones[ejeId] = v.id)"
               >{{ v.etiqueta ?? v.label ?? v.id }}</button>
             </div>
-            <textarea v-model="borrador.detallesEje[ejeId]" class="detalle detalle--eje" rows="1" maxlength="300" placeholder="Detalle puntual (opcional)…"></textarea>
+            <textarea v-if="seccionDe(ejeId)" v-model="borrador.detallesBloque[seccionDe(ejeId)]" class="detalle detalle--eje" rows="1" maxlength="300" placeholder="Aclaración para esta sección (opcional)…"></textarea>
           </fieldset>
 
           <!-- Campos propios -->
@@ -633,5 +595,16 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
 .chip:disabled:active { transform: none; }
 .legend-hint { margin-left: 8px; font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-secondary); }
 .grupo--no-aplica legend { color: var(--color-text-secondary); }
+.avisos { display: flex; flex-direction: column; gap: 6px; list-style: none; padding: 0; margin: 0; }
+.avisos:empty { display: none; }
+.aviso { font-size: var(--font-size-xs); line-height: 1.4; color: var(--color-warning); background: var(--color-warning-light); padding: 6px 10px; border-radius: var(--radius-md); }
+.aviso-enter-active { transition: opacity 200ms var(--ease-enter), transform 200ms var(--ease-enter); }
+.aviso-leave-active { transition: opacity 120ms ease-out; }
+.aviso-enter-from { opacity: 0; transform: translateY(-4px); }
+.aviso-leave-to { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .aviso-enter-active, .aviso-leave-active { transition: opacity 120ms linear; }
+  .aviso-enter-from { transform: none; }
+}
 .no-aplica { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 </style>

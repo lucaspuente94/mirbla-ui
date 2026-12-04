@@ -345,3 +345,11 @@ export function apiImportarNomenclador(archivo: File) {
   cuerpo.append('archivo', archivo)
   return http.post<ImportacionNomenclador>(`${NOM}/importar`, cuerpo)
 }
+
+export function apiEliminarPosicion(id: string) {
+  return http.delete(`${NOM}/posiciones/${id}`)
+}
+
+export function apiEliminarListaSub(id: number) {
+  return http.delete(`${NOM}/listas/${id}`)
+}

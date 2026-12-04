@@ -28,13 +28,30 @@ const destino = shallowRef(false)
 const borradoArmado = shallowRef(false)
 const filaEl = useTemplateRef<HTMLTableRowElement>('filaEl')
 
+const CAMPOS = ['codigo', 'corta', 'comercial', 'valor'] as const
+
+function textos(f: Fila) {
+  return {
+    codigo: f.codigo,
+    corta: f.descripcionCorta,
+    comercial: f.descripcionComercial ?? '',
+    valor: f.valorNumerico == null ? '' : String(f.valorNumerico),
+  }
+}
+
+/** Lo último que se mandó a guardar: si la celda sigue igual, se acepta lo que devuelve el servidor. */
+let enviado: Record<(typeof CAMPOS)[number], string> | null = null
+
 watch(
   () => props.fila,
-  (f) => {
-    borrador.codigo = f.codigo
-    borrador.corta = f.descripcionCorta
-    borrador.comercial = f.descripcionComercial ?? ''
-    borrador.valor = f.valorNumerico == null ? '' : String(f.valorNumerico)
+  (f, anterior) => {
+    // Cada guardado recarga la planilla: una celda que se está escribiendo no se pisa con lo que vuelve del servidor.
+    const deServidor = textos(f)
+    const previo = anterior ? textos(anterior) : null
+    for (const campo of CAMPOS) {
+      const sinTocar = !previo || borrador[campo] === previo[campo] || borrador[campo] === enviado?.[campo]
+      if (sinTocar) borrador[campo] = deServidor[campo]
+    }
   },
   { immediate: true },
 )
@@ -50,6 +67,7 @@ const pendiente = computed(() => tienePendientes(borrador.comercial))
 
 async function persistir(activo = props.fila.activo) {
   if (!borrador.corta.trim() || !borrador.codigo.trim()) return
+  enviado = { ...borrador }
   const ok = await props.guardar({
     codigo: borrador.codigo.trim().toUpperCase(),
     descripcionCorta: borrador.corta,

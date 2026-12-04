@@ -172,7 +172,6 @@ export const useCatalogoStore = defineStore('catalogo', () => {
       campos,
       bloquesExcluidos: [],
       detallesBloque: {},
-      detallesEje: {},
       equiposIds: [],
     }
   }
