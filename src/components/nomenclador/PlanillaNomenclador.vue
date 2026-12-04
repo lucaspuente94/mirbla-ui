@@ -18,6 +18,7 @@ import BarraPublicacion from '@/components/nomenclador/BarraPublicacion.vue'
 import VistaPreviaOferta from '@/components/nomenclador/VistaPreviaOferta.vue'
 import ListasSubcodigos from '@/components/nomenclador/ListasSubcodigos.vue'
 import ReglasNomenclador from '@/components/nomenclador/ReglasNomenclador.vue'
+import OpcionesFueraDelCodigo from '@/components/nomenclador/OpcionesFueraDelCodigo.vue'
 import VersionesNomenclador from '@/components/nomenclador/VersionesNomenclador.vue'
 import HistorialNomenclador from '@/components/nomenclador/HistorialNomenclador.vue'
 import type { CodigoNomenclador, PosicionNomenclador } from '@/types'
@@ -25,7 +26,7 @@ import type { CodigoNomenclador, PosicionNomenclador } from '@/types'
 const { nomenclador, cargando, error, cargar, guardar } = useNomencladorAdmin()
 onMounted(cargar)
 
-type Vista = 'planilla' | 'listas' | 'reglas' | 'historial'
+type Vista = 'planilla' | 'listas' | 'opciones' | 'reglas' | 'historial'
 const vista = shallowRef<Vista>('planilla')
 const posicionId = shallowRef('P1')
 const codigoId = shallowRef<string | null>(null)
@@ -186,6 +187,10 @@ async function crearLista(c: CodigoNomenclador) {
             <span class="pos-nombre">Listas de sub-códigos</span>
             <span class="pos-cuenta">{{ listas.length }}</span>
           </button>
+          <button class="pos" :class="{ activa: vista === 'opciones' }" title="Opciones que no van al código" @click="abrir('opciones')">
+            <span class="pos-num">＋</span>
+            <span class="pos-nombre">Opciones que no van al código</span>
+          </button>
           <button class="pos" :class="{ activa: vista === 'reglas' }" title="Reglas entre posiciones" @click="abrir('reglas')">
             <span class="pos-num">⇄</span>
             <span class="pos-nombre">Reglas entre posiciones</span>
@@ -206,6 +211,7 @@ async function crearLista(c: CodigoNomenclador) {
 
         <Transition name="vista" mode="out-in">
           <ListasSubcodigos v-if="vista === 'listas'" v-model="listaId" :reglas-de="reglasDe" @ir-a-posicion="abrir('planilla', $event)" />
+          <OpcionesFueraDelCodigo v-else-if="vista === 'opciones'" />
           <ReglasNomenclador v-else-if="vista === 'reglas'" />
           <div v-else-if="vista === 'historial'">
             <VersionesNomenclador />
