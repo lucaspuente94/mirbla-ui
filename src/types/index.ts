@@ -28,7 +28,7 @@ export type EstadoCotizacion =
 
 export const ESTADO_LABELS: Record<EstadoCotizacion, string> = {
   borrador_tecnico: 'Borrador técnico',
-  pendiente_precio: 'Pendiente precio',
+  pendiente_precio: 'Pendiente de precio',
   en_proceso_comercial: 'En proceso comercial',
   en_revision: 'En revisión',
   lista_para_generar: 'Lista para generar',
@@ -48,13 +48,20 @@ export const ESTADO_COLOR: Record<EstadoCotizacion, string> = {
 export interface CotizacionResumen {
   id: number
   referenciaInterna: string
-  cliente: string
-  clienteFinal?: string
-  proyecto?: string
-  nombreProyecto?: string
-  estado: EstadoCotizacion
+  prNumero: string | null
+  revision: number
   fecha: string
-  creadoPor?: string
+  estado: EstadoCotizacion
+  tipoPropuesta: string | null
+  alcance: string | null
+  cliente: { id: number; razonSocial: string } | null
+  clienteFinal: { id: number; razonSocial: string } | null
+  proyecto: string | null
+  esEditable: boolean
+  creadoPor: { id: number; nombre: string } | null
+  itemsCount: number
+  actualizadoAt: string
+  motivoDevolucion: string | null
 }
 
 export interface ItemCotizacion {
@@ -401,6 +408,7 @@ export interface CotizacionGuardada {
   unidadPresion: string
   unidadCaudal: string
   creadoPor: { id: number; nombre: string } | null
+  motivoDevolucion: string | null
   introGenerada: string
   textoPuenteGenerado: string
   garantiaIncluida: boolean

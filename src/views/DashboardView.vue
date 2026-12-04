@@ -122,7 +122,7 @@ const listasParaGenerar = computed(() =>
             <ul class="cot-list">
               <li v-for="c in enRevision" :key="c.id" class="cot-row" @click="router.push(`/cotizaciones/${c.id}`)">
                 <span class="cot-ref">{{ c.referenciaInterna }}</span>
-                <span class="cot-cliente">{{ c.cliente }}</span>
+                <span class="cot-cliente">{{ c.cliente?.razonSocial || 'Sin cliente' }}</span>
                 <span class="cot-proyecto">{{ c.proyecto }}</span>
                 <StatusBadge :estado="c.estado" />
                 <button class="btn btn--ghost btn--sm" @click.stop="router.push(`/cotizaciones/${c.id}`)">Corregir</button>
@@ -139,7 +139,7 @@ const listasParaGenerar = computed(() =>
             <ul v-if="recientes.length" class="cot-list">
               <li v-for="c in recientes" :key="c.id" class="cot-row" @click="router.push(`/cotizaciones/${c.id}`)">
                 <span class="cot-ref">{{ c.referenciaInterna }}</span>
-                <span class="cot-cliente">{{ c.cliente }}</span>
+                <span class="cot-cliente">{{ c.cliente?.razonSocial || 'Sin cliente' }}</span>
                 <span class="cot-proyecto">{{ c.proyecto }}</span>
                 <StatusBadge :estado="c.estado" />
                 <button class="btn btn--ghost btn--sm" @click.stop="router.push(`/cotizaciones/${c.id}`)">Ver</button>
@@ -188,7 +188,7 @@ const listasParaGenerar = computed(() =>
             <ul class="cot-list">
               <li v-for="c in pendientesPrecio" :key="c.id" class="cot-row" @click="router.push(`/comercial/${c.id}`)">
                 <span class="cot-ref">{{ c.referenciaInterna }}</span>
-                <span class="cot-cliente">{{ c.cliente }}</span>
+                <span class="cot-cliente">{{ c.cliente?.razonSocial || 'Sin cliente' }}</span>
                 <span class="cot-proyecto">{{ c.proyecto }}</span>
                 <StatusBadge :estado="c.estado" />
                 <button class="btn btn--accent btn--sm" @click.stop="router.push(`/comercial/${c.id}`)">Poner precio</button>
@@ -201,7 +201,7 @@ const listasParaGenerar = computed(() =>
             <ul class="cot-list">
               <li v-for="c in listasParaGenerar" :key="c.id" class="cot-row" @click="router.push(`/comercial/${c.id}`)">
                 <span class="cot-ref">{{ c.referenciaInterna }}</span>
-                <span class="cot-cliente">{{ c.cliente }}</span>
+                <span class="cot-cliente">{{ c.cliente?.razonSocial || 'Sin cliente' }}</span>
                 <span class="cot-proyecto">{{ c.proyecto }}</span>
                 <StatusBadge :estado="c.estado" />
                 <button class="btn btn--primary btn--sm" @click.stop="router.push(`/comercial/${c.id}`)">Generar PDF</button>

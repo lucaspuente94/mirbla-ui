@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { ref, shallowRef, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import AppSidebar from '@/components/AppSidebar.vue'
-import StatusBadge from '@/components/StatusBadge.vue'
-import PdfDocument from '@/components/pdf/PdfDocument.vue'
+import EstadoSector from '@/components/cotizacion/EstadoSector.vue'
+import ResumenTecnico from '@/components/cotizacion/ResumenTecnico.vue'
+import DocumentoHoja from '@/components/cotizacion/DocumentoHoja.vue'
 import {
   apiGetCotizacionComercial,
   apiGuardarCondicionesComerciales,
@@ -13,15 +14,12 @@ import {
   apiGenerarPdfComercial,
 } from '@/api/comercial'
 import { apiGetCotizacionGuardada, apiGenerarPdfTecnico } from '@/api/cotizaciones'
-import { formatFecha } from '@/domain/unidades.js'
-import { cabeceraGuardada, construirCotizacionGuardada } from '@/domain/documento.js'
-import type { CondicionesOferta, CotizacionGuardada, EstadoCotizacion, ItemComercial, ItemGuardado } from '@/types'
+import type { CondicionesOferta, CotizacionGuardada, EstadoCotizacion, ItemComercial } from '@/types'
 
 const router = useRouter()
 const id = Number(useRoute().params.id)
 
 const RELACIONES: Record<string, string> = { alternativa_de: 'Alternativa', opcional: 'Opcional' }
-const PROPUESTAS: Record<string, string> = { firme: 'Firme', budget: 'Budget' }
 
 const cargando = ref(true)
 const errorCarga = ref('')
@@ -37,7 +35,6 @@ const guardado = ref<'quieto' | 'guardando' | 'guardado' | 'error'>('quieto')
 const aviso = ref('')
 const pdfEnCurso = ref<'tecnico' | 'comercial' | null>(null)
 
-const itemsPorId = computed(() => new Map<number, ItemGuardado>((guardada.value?.items ?? []).map((it) => [it.id, it])))
 const subtotal = computed(() =>
   precios.value.reduce((suma, p) => (p.incluidoEnTotal && p.precioUnitario != null ? suma + p.precioUnitario * p.cantidad : suma), 0),
 )
@@ -49,10 +46,6 @@ const puedeGenerarComercial = computed(() => estado.value === 'lista_para_genera
 
 function importe(n: number) {
   return new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
-}
-
-function seccionesDe(itemId: number) {
-  return (itemsPorId.value.get(itemId)?.bloques ?? []).filter((b) => b.incluido && b.titulo).map((b) => b.titulo as string)
 }
 
 async function cargarOferta() {
@@ -159,29 +152,7 @@ async function confirmarDevolucion() {
   }
 }
 
-// ── Documento ──────────────────────────────────────────────
 const documentoAbierto = ref(false)
-const escala = ref(0.75)
-const pdfDocRef = ref<{ totalPaginas: number } | null>(null)
-const cerrarDocRef = ref<HTMLButtonElement | null>(null)
-let abiertoDesde: HTMLElement | null = null
-
-const documento = computed(() =>
-  guardada.value ? construirCotizacionGuardada(guardada.value, cabeceraGuardada(guardada.value)) : null,
-)
-const paginas = computed(() => pdfDocRef.value?.totalPaginas ?? 2)
-const alturaEscalada = computed(() => `calc(${paginas.value} * 1123px * var(--s) + ${(paginas.value - 1) * 20}px)`)
-
-async function abrirDocumento(e: MouseEvent) {
-  abiertoDesde = e.currentTarget as HTMLElement
-  documentoAbierto.value = true
-  await nextTick()
-  cerrarDocRef.value?.focus()
-}
-function cerrarDocumento() {
-  documentoAbierto.value = false
-  abiertoDesde?.focus()
-}
 </script>
 
 <template>
@@ -199,7 +170,7 @@ function cerrarDocumento() {
           <div class="page-header-left">
             <button class="btn btn--ghost btn--sm" @click="router.push('/cotizaciones')">← Volver</button>
             <code class="ref">{{ guardada.referenciaInterna }}{{ guardada.revision > 1 ? ` rev${guardada.revision}` : '' }}</code>
-            <StatusBadge :estado="estado" />
+            <EstadoSector :estado="estado" />
             <Transition name="fade">
               <span v-if="guardado !== 'quieto'" :key="guardado" class="guardado" :class="`guardado--${guardado}`" role="status">
                 {{ guardado === 'guardando' ? 'Guardando…' : guardado === 'guardado' ? 'Guardado' : 'No se pudo guardar' }}
@@ -226,59 +197,14 @@ function cerrarDocumento() {
             <div class="col-cab">
               <h2 id="t-tecnica" class="col-title">Oferta técnica</h2>
               <div class="col-acciones">
-                <button class="btn btn--ghost btn--sm" @click="abrirDocumento">Ver documento</button>
+                <button class="btn btn--ghost btn--sm" @click="documentoAbierto = true">Ver documento</button>
                 <button class="btn btn--primary btn--sm" :disabled="pdfEnCurso === 'tecnico'" @click="descargarPdf('tecnico')">
                   {{ pdfEnCurso === 'tecnico' ? 'Generando…' : 'Descargar PDF' }}
                 </button>
               </div>
             </div>
 
-            <dl class="datos">
-              <div><dt>Cliente</dt><dd>{{ guardada.cliente?.razonSocial || '—' }}</dd></div>
-              <div v-if="guardada.clienteFinal"><dt>Cliente final</dt><dd>{{ guardada.clienteFinal.razonSocial }}</dd></div>
-              <div v-if="guardada.proyecto"><dt>Proyecto</dt><dd>{{ guardada.proyecto }}</dd></div>
-              <div v-if="guardada.prNumero"><dt>N° P.R.</dt><dd>{{ guardada.prNumero }}</dd></div>
-              <div><dt>Fecha</dt><dd>{{ formatFecha(guardada.fecha) }}</dd></div>
-              <div v-if="guardada.tipoPropuesta"><dt>Propuesta</dt><dd>{{ PROPUESTAS[guardada.tipoPropuesta] ?? guardada.tipoPropuesta }}</dd></div>
-              <div v-if="guardada.creadoPor"><dt>Armada por</dt><dd>{{ guardada.creadoPor.nombre }}</dd></div>
-              <div><dt>Garantía</dt><dd>{{ guardada.garantiaIncluida ? 'Incluida' : 'No incluida' }}</dd></div>
-            </dl>
-
-            <div v-if="guardada.condiciones.length">
-              <h3 class="sub">Condiciones de proceso</h3>
-              <dl class="datos datos--chicos">
-                <div v-for="c in guardada.condiciones" :key="c.parametroId"><dt>{{ c.parametro }}</dt><dd>{{ c.valorTexto }}</dd></div>
-              </dl>
-            </div>
-
-            <div>
-              <h3 class="sub">Ítems ({{ guardada.items.length }})</h3>
-              <p v-if="!guardada.items.length" class="vacio">La cotización no tiene ítems.</p>
-              <ul class="items">
-                <li v-for="(it, i) in guardada.items" :key="it.id" class="item" :class="{ 'item--sub': it.relacion !== 'principal' }" :style="{ '--i': i }">
-                  <div class="item-cab">
-                    <span class="item-num">{{ it.numeroDisplay }}</span>
-                    <span class="item-titulo">{{ it.titulo || 'Ítem sin título' }}</span>
-                    <span v-if="RELACIONES[it.relacion]" class="rel">{{ RELACIONES[it.relacion] }}</span>
-                    <span class="item-cant">× {{ it.cantidad }}</span>
-                  </div>
-                  <p v-if="it.codigoConfiguracionGenerado || it.tag" class="item-meta">
-                    <code v-if="it.codigoConfiguracionGenerado">{{ it.codigoConfiguracionGenerado }}</code>
-                    <span v-if="it.tag">TAG {{ it.tag }}</span>
-                  </p>
-                  <p v-if="it.detallePuntual" class="item-detalle">{{ it.detallePuntual }}</p>
-                  <details v-if="seccionesDe(it.id).length" class="item-secciones">
-                    <summary>{{ seccionesDe(it.id).length }} secciones en la oferta</summary>
-                    <ul><li v-for="s in seccionesDe(it.id)" :key="s">{{ s }}</li></ul>
-                  </details>
-                </li>
-              </ul>
-            </div>
-
-            <div v-if="guardada.notas.length">
-              <h3 class="sub">Notas aclaratorias</h3>
-              <ul class="notas"><li v-for="n in guardada.notas" :key="n.id">{{ n.texto }}</li></ul>
-            </div>
+            <ResumenTecnico :guardada="guardada" />
           </section>
 
           <!-- Oferta comercial -->
@@ -376,26 +302,9 @@ function cerrarDocumento() {
     </main>
   </div>
 
-  <Teleport to="body">
-    <Transition name="hoja">
-      <div v-if="documentoAbierto && documento" class="hoja-fondo" @click.self="cerrarDocumento" @keydown.esc="cerrarDocumento">
-        <aside class="hoja" role="dialog" aria-modal="true" aria-label="Documento de la oferta técnica">
-          <header class="hoja-cab">
-            <strong>Oferta técnica · {{ paginas }} páginas</strong>
-            <div class="zoom" role="group" aria-label="Zoom">
-              <button v-for="z in [0.55, 0.75, 1]" :key="z" class="zoom-btn" :class="{ activo: escala === z }" @click="escala = z">{{ Math.round(z * 100) }}%</button>
-            </div>
-            <button ref="cerrarDocRef" class="btn btn--ghost btn--sm" @click="cerrarDocumento">Cerrar</button>
-          </header>
-          <div class="hoja-cuerpo">
-            <div class="pdf-scale-outer" :style="{ height: alturaEscalada, '--s': escala }">
-              <div class="pdf-scale-inner"><PdfDocument ref="pdfDocRef" :cotizacion="documento" /></div>
-            </div>
-          </div>
-        </aside>
-      </div>
-    </Transition>
+  <DocumentoHoja v-if="guardada" :guardada="guardada" :abierta="documentoAbierto" @cerrar="documentoAbierto = false" />
 
+  <Teleport to="body">
     <Transition name="modal">
       <div v-if="devolviendo" class="modal-fondo" @click.self="devolviendo = false" @keydown.esc="devolviendo = false">
         <div class="modal" role="dialog" aria-modal="true" aria-labelledby="t-devolver">
@@ -438,28 +347,8 @@ function cerrarDocumento() {
 .col-title { font-size: var(--font-size-base); font-weight: 700; color: var(--color-primary); }
 .col--comercial > .col-title { border-bottom: 2px solid var(--color-accent); padding-bottom: var(--space-3); }
 .sub { font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-text-disabled); margin-bottom: var(--space-3); }
-.vacio { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
 
-.datos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--space-3) var(--space-5); margin: 0; }
-.datos dt { font-size: var(--font-size-xs); color: var(--color-text-disabled); }
-.datos dd { margin: 0; font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-primary); overflow-wrap: anywhere; }
-.datos--chicos dd { font-weight: 500; }
-
-.items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.item { padding: var(--space-3); background: var(--color-surface); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-md); animation: entrar 260ms var(--ease-enter) backwards; animation-delay: calc(var(--i) * 30ms); }
-.item--sub { margin-left: var(--space-6); border-left: 3px dashed var(--color-neutral-300); }
-.item-cab { display: flex; align-items: baseline; gap: var(--space-3); }
-.item-num { font-family: var(--font-mono); font-size: var(--font-size-xs); font-weight: 700; color: var(--color-primary); background: var(--color-primary-light); padding: 2px 8px; border-radius: var(--radius-sm); flex-shrink: 0; }
-.item-titulo { flex: 1; min-width: 0; font-size: var(--font-size-sm); font-weight: 700; }
-.item-cant { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--color-text-secondary); flex-shrink: 0; }
-.rel { display: inline-block; padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-warning-light); color: var(--color-warning); font-size: var(--font-size-xs); font-weight: 600; white-space: nowrap; }
-.item-meta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
-.item-meta code { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.item-detalle { margin: var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
-.item-secciones { margin-top: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-secondary); }
-.item-secciones summary { cursor: pointer; font-weight: 600; }
-.item-secciones ul { margin: var(--space-2) 0 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: 2px; }
-.notas { margin: 0; padding-left: var(--space-5); display: flex; flex-direction: column; gap: 4px; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.rel { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-warning-light); color: var(--color-warning); font-size: var(--font-size-xs); font-weight: 600; white-space: nowrap; }
 
 .precios { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
 .precios th { text-align: left; padding: 8px 10px; font-size: var(--font-size-xs); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-disabled); background: var(--color-neutral-50); border-bottom: 1px solid var(--color-neutral-200); }
@@ -485,19 +374,6 @@ function cerrarDocumento() {
 .field-label { font-size: var(--font-size-xs); font-weight: 600; color: var(--color-text-disabled); text-transform: uppercase; letter-spacing: 0.06em; }
 .field-textarea { resize: vertical; min-height: 60px; }
 
-/* Documento */
-.hoja-fondo { position: fixed; inset: 0; z-index: 1000; display: flex; justify-content: flex-end; background: rgba(22, 27, 38, 0.5); }
-.hoja { width: min(920px, 100vw); height: 100%; display: flex; flex-direction: column; background: var(--color-neutral-200); box-shadow: var(--shadow-xl); }
-.hoja-cab { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-5); background: var(--color-surface); border-bottom: 1px solid var(--color-neutral-200); font-size: var(--font-size-sm); }
-.hoja-cab strong { flex: 1; }
-.hoja-cuerpo { flex: 1; overflow: auto; padding: var(--space-6); }
-.zoom { display: inline-flex; gap: 2px; background: var(--color-neutral-200); padding: 3px; border-radius: var(--radius-md); }
-.zoom-btn { padding: 5px 10px; border-radius: 4px; font-family: var(--font-mono); font-size: var(--font-size-xs); font-weight: 500; color: var(--color-text-secondary); transition: background 150ms ease, color 150ms ease; }
-.zoom-btn.activo { background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-sm); }
-.pdf-scale-outer { width: calc(794px * var(--s)); margin: 0 auto; position: relative; }
-.pdf-scale-inner { position: absolute; top: 0; left: 0; transform: scale(var(--s)); transform-origin: top left; width: 794px; pointer-events: none; transition: transform 200ms var(--ease-move); }
-.pdf-scale-inner :deep(.pdf-page) { box-shadow: 0 6px 28px rgba(22, 27, 38, 0.18); margin-bottom: 20px; }
-
 /* Modal */
 .modal-fondo { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: rgba(22, 27, 38, 0.5); }
 .modal { width: min(480px, calc(100vw - 32px)); padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); background: var(--color-surface); border-radius: var(--radius-xl); box-shadow: var(--shadow-xl); }
@@ -506,7 +382,6 @@ function cerrarDocumento() {
 .modal-actions { display: flex; justify-content: flex-end; gap: var(--space-3); }
 
 /* Movimiento */
-@keyframes entrar { from { opacity: 0; transform: translateY(6px); } }
 .fade-enter-active { transition: opacity 200ms var(--ease-enter); }
 .fade-leave-active { transition: opacity 120ms ease; }
 .fade-enter-from, .fade-leave-to { opacity: 0; }
@@ -514,12 +389,6 @@ function cerrarDocumento() {
 .aviso-leave-active { transition: opacity 120ms ease; }
 .aviso-enter-from { opacity: 0; transform: translateY(-6px); }
 .aviso-leave-to { opacity: 0; }
-.hoja-enter-active { transition: opacity 300ms var(--ease-enter); }
-.hoja-leave-active { transition: opacity 250ms ease; }
-.hoja-enter-active .hoja { transition: transform 500ms var(--ease-drawer); }
-.hoja-leave-active .hoja { transition: transform 250ms var(--ease-drawer); }
-.hoja-enter-from, .hoja-leave-to { opacity: 0; }
-.hoja-enter-from .hoja, .hoja-leave-to .hoja { transform: translateX(100%); }
 .modal-enter-active { transition: opacity 200ms var(--ease-enter); }
 .modal-leave-active { transition: opacity 140ms ease; }
 .modal-enter-active .modal { transition: transform 200ms var(--ease-enter); }
@@ -533,8 +402,7 @@ function cerrarDocumento() {
   .col--tecnica { border-right: none; border-bottom: 1px solid var(--color-neutral-200); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .item { animation: none; }
-  .hoja-enter-active .hoja, .hoja-leave-active .hoja, .modal-enter-active .modal, .modal-leave-active .modal, .pdf-scale-inner { transition: none; }
-  .aviso-enter-from, .hoja-enter-from .hoja, .hoja-leave-to .hoja, .modal-enter-from .modal, .modal-leave-to .modal { transform: none; }
+  .modal-enter-active .modal, .modal-leave-active .modal { transition: none; }
+  .aviso-enter-from, .modal-enter-from .modal, .modal-leave-to .modal { transform: none; }
 }
 </style>
