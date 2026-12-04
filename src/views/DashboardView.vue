@@ -86,12 +86,6 @@ const abrirComercial = (f: FilaDashboard) => router.push(`/comercial/${f.id}`)
         <template v-if="general">
           <section class="seccion" aria-labelledby="s-general">
             <h2 id="s-general" class="seccion-titulo">Panorama general <small>últimos 90 días</small></h2>
-            <div class="kpis">
-              <IndicadorKpi :valor="duracion(general.horasTotal)" etiqueta="Ciclo completo" pista="De creada a oferta generada" />
-              <IndicadorKpi :valor="duracion(general.horasTecnico)" etiqueta="Armado técnico" pista="De creada a enviada a Comercial" />
-              <IndicadorKpi :valor="duracion(general.horasComercial)" etiqueta="Tiempo en Comercial" pista="De recibida a generada" />
-            </div>
-
             <div class="paneles">
               <div class="panel">
                 <h3 class="panel-titulo">Dónde están las cotizaciones</h3>
@@ -165,11 +159,6 @@ const abrirComercial = (f: FilaDashboard) => router.push(`/comercial/${f.id}`)
             <IndicadorKpi :valor="comercial.pendientes.length" etiqueta="Esperan precio" :tono="comercial.pendientes.length ? 'alerta' : 'bien'" />
             <IndicadorKpi :valor="comercial.enProceso" etiqueta="En proceso" />
             <IndicadorKpi :valor="comercial.listas" etiqueta="Listas para generar" />
-            <IndicadorKpi :valor="duracion(comercial.horasCiclo)" etiqueta="De recibida a generada" pista="Promedio, últimos 90 días" />
-            <IndicadorKpi
-              v-for="m in comercial.montoMes" :key="m.moneda" :valor="`${m.moneda} ${monto(m.total)}`" etiqueta="Cotizado en el mes"
-              :pista="`${m.ofertas} ${m.ofertas === 1 ? 'oferta generada' : 'ofertas generadas'}, sin IVA`" tono="bien"
-            />
           </div>
           <div class="columnas">
             <ListaPendientes titulo="Esperan precio" :filas="comercial.pendientes" vacio="No hay cotizaciones esperando precio." accion="Cotizar" alerta @abrir="abrirComercial" />
