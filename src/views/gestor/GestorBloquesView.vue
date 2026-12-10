@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { apiGetBloques, apiActualizarBloque } from '@/api/admin'
+import { apiGetBloques, apiGuardarTextoBloque, varianteBase } from '@/api/admin'
 
 interface Bullet {
   nivel: 1 | 2 | 3
   texto: string
+  flags?: string[]
 }
 
 interface Bloque {
@@ -14,6 +15,7 @@ interface Bloque {
   tipo: string
   parrafos?: string[]
   bullets?: Bullet[]
+  origen: { id: string; variantes?: Array<{ id: number }> }
 }
 
 // ── Estado lista ──────────────────────────────────────────
@@ -37,19 +39,27 @@ const editorBullets = ref<Bullet[]>([])
 
 onMounted(cargar)
 
-async function cargar() {
-  loading.value = true
-  errorCarga.value = ''
-  try {
-    const { data } = await apiGetBloques()
-    bloques.value = (Array.isArray(data) ? data : []).map((b: any): Bloque => ({
+async function traerBloques(): Promise<Bloque[]> {
+  const { data } = await apiGetBloques()
+  return (Array.isArray(data) ? data : []).map((b: any): Bloque => {
+    const base = varianteBase<any>(b.variantes)
+    return {
       id: b.id,
       codigo: b.id,
       nombre: b.titulo ?? '',
       tipo: b.tipoBloque ?? '',
-      parrafos: [],
-      bullets: [],
-    }))
+      parrafos: base?.parrafos ?? [],
+      bullets: (base?.bullets ?? []).map((v: any): Bullet => ({ nivel: v.n ?? 1, texto: v.t ?? '', flags: v.flags })),
+      origen: b,
+    }
+  })
+}
+
+async function cargar() {
+  loading.value = true
+  errorCarga.value = ''
+  try {
+    bloques.value = await traerBloques()
   } catch {
     errorCarga.value = 'No se pudo cargar los bloques.'
   } finally {
@@ -95,17 +105,16 @@ async function guardar() {
   errorGuardar.value = ''
   guardadoOk.value = false
   try {
-    await apiActualizarBloque(bloque.id, {
-      nombre: editorNombre.value,
-      tipo: editorTipo.value,
-      parrafos: editorParrafos.value,
-      bullets: editorBullets.value,
+    await apiGuardarTextoBloque(bloque.origen, {
+      titulo: editorNombre.value,
+      tipoBloque: editorTipo.value || undefined,
+      parrafos: editorParrafos.value.filter((p) => p.trim()),
+      bullets: editorBullets.value.filter((b) => b.texto.trim()).map((b) => ({ n: b.nivel, t: b.texto, flags: b.flags })),
     })
-    // Actualizar en memoria
-    bloque.nombre = editorNombre.value
-    bloque.tipo = editorTipo.value
-    bloque.parrafos = [...editorParrafos.value]
-    bloque.bullets = editorBullets.value.map((b) => ({ ...b }))
+    const idGuardado = bloque.id
+    bloques.value = await traerBloques()
+    const recargado = bloques.value.find((b) => b.id === idGuardado)
+    if (recargado) cargarEnEditor(recargado)
     guardadoOk.value = true
     setTimeout(() => { guardadoOk.value = false }, 2500)
   } catch {

@@ -43,6 +43,12 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/views/CotizacionDetalleView.vue'),
     meta: { roles: ['TECNICO', 'COMERCIAL', 'ADMIN'] },
   },
+  {
+    path: '/clientes',
+    name: 'clientes',
+    component: () => import('@/views/ClientesView.vue'),
+    meta: { roles: ['TECNICO', 'COMERCIAL', 'ADMIN', 'GESTOR'] },
+  },
   // ── COMERCIAL ────────────────────────────────────────────
   {
     path: '/comercial/:id',
@@ -71,11 +77,7 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-usuarios',
         component: () => import('@/views/admin/AdminUsuariosView.vue'),
       },
-      {
-        path: 'clientes',
-        name: 'admin-clientes',
-        component: () => import('@/views/admin/AdminClientesView.vue'),
-      },
+      { path: 'clientes', redirect: '/clientes' },
       { path: 'bloques', redirect: { path: '/admin/catalogo', query: { seccion: 'textos' } } },
       { path: 'ejes', redirect: { path: '/admin/catalogo', query: { seccion: 'opciones' } } },
       { path: 'nomenclador', redirect: { path: '/admin/catalogo', query: { seccion: 'sistemas' } } },

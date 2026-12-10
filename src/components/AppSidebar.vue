@@ -32,14 +32,16 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: 'Dashboard', icon: 'home', to: '/dashboard', roles: ['TECNICO', 'COMERCIAL'] },
   { label: 'Cotizaciones', icon: 'doc', to: '/cotizaciones', roles: ['TECNICO', 'COMERCIAL'] },
+  { label: 'Clientes', icon: 'briefcase', to: '/clientes', roles: ['TECNICO', 'COMERCIAL'] },
   // Admin
   { label: 'Dashboard', icon: 'home', to: '/dashboard', roles: ['ADMIN'] },
   { label: 'Cotizaciones', icon: 'doc', to: '/cotizaciones', roles: ['ADMIN'] },
   { label: 'Catálogo', icon: 'grid', to: '/admin/catalogo', roles: ['ADMIN'] },
   { label: 'Usuarios', icon: 'users', to: '/admin/usuarios', roles: ['ADMIN'] },
-  { label: 'Clientes', icon: 'briefcase', to: '/admin/clientes', roles: ['ADMIN'] },
+  { label: 'Clientes', icon: 'briefcase', to: '/clientes', roles: ['ADMIN'] },
   // Gestor
   { label: 'Catálogo', icon: 'grid', to: '/gestor/catalogo', roles: ['GESTOR'] },
+  { label: 'Clientes', icon: 'briefcase', to: '/clientes', roles: ['GESTOR'] },
 ]
 
 const visibles = computed(() =>

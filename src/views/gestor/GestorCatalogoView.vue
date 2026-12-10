@@ -10,9 +10,9 @@ import {
   apiCrearNodo, apiActualizarNodo,
   apiAgregarFamiliaAPlantilla, apiQuitarFamiliaAPlantilla,
   apiCrearFilaDesempeno, apiActualizarFilaDesempeno, apiEliminarFilaDesempeno,
-  apiCrearEje, apiCrearBloque, apiActualizarVariante, apiCrearVariante,
+  apiCrearEje, apiCrearBloque,
   apiCrearValorEje, apiActualizarValorEje, apiEliminarValorEje,
-  apiActualizarBloque,
+  apiGuardarTextoBloque,
   apiPatchParrafosPlantilla,
   apiEliminarTipo, apiEliminarPlantilla, apiEliminarNodo, apiEliminarEje, apiEliminarBloque,
 } from '@/api/admin'
@@ -538,14 +538,8 @@ async function guardarBloque() {
   const selSnap = sel.value
   savingBloque.value = true; errBloque.value = ''
   try {
-    await apiActualizarBloque(b.id, { titulo: editBloqueForm.value.titulo })
     const bullets = textoBullets(htmlToLines(editBloqueForm.value.contenido).join('\n'))
-    const v = varianteDefault(b)
-    if (v) {
-      await apiActualizarVariante(b.id, v.id, { condicion: v.condicion, parrafos: [], bullets })
-    } else if (bullets.length) {
-      await apiCrearVariante(b.id, { condicion: {}, parrafos: [], bullets })
-    }
+    await apiGuardarTextoBloque(b, { titulo: editBloqueForm.value.titulo, parrafos: [], bullets })
     editandoBloque.value = null
     await recargarYResel(() => { sel.value = selSnap })
   } catch { errBloque.value = 'No se pudo guardar.' }

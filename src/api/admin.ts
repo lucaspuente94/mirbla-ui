@@ -3,6 +3,9 @@ import type {
   UsuarioAdmin,
   UsuarioCreado,
   Cliente,
+  ClienteDatos,
+  Contacto,
+  ContactoDatos,
   ClienteFinal,
   Parametria,
   AuditoriaEntry,
@@ -31,8 +34,8 @@ export function apiCrearUsuario(payload: { nombre: string; email: string; roles:
   return http.post<UsuarioCreado>('/admin/usuarios', payload)
 }
 
-export function apiActualizarUsuario(id: number, payload: Partial<UsuarioAdmin>) {
-  return http.put<UsuarioAdmin>(`/admin/usuarios/${id}`, payload)
+export function apiCambiarEstadoUsuario(id: number, activo: boolean) {
+  return http.post(`/admin/usuarios/${id}/${activo ? 'habilitar' : 'deshabilitar'}`)
 }
 
 export function apiCambiarRoles(id: number, roles: Rol[]) {
@@ -43,25 +46,37 @@ export function apiCambiarPasswordAdmin(id: number, nuevaPassword: string) {
   return http.put(`/admin/usuarios/${id}/password`, { nuevaPassword })
 }
 
-export function apiEliminarUsuario(id: number) {
-  return http.delete(`/admin/usuarios/${id}`)
-}
-
 // ── Clientes ───────────────────────────────────────────────
 export function apiListarClientes() {
   return http.get<Cliente[]>('/admin/clientes')
 }
 
-export function apiCrearCliente(payload: { razonSocial: string; cuit?: string; email?: string; telefono?: string; ciudad?: string; direccion?: string }) {
+export function apiCrearCliente(payload: ClienteDatos) {
   return http.post<Cliente>('/admin/clientes', payload)
 }
 
-export function apiActualizarCliente(id: number, payload: { razonSocial: string; cuit?: string; email?: string; telefono?: string; ciudad?: string; direccion?: string }) {
+export function apiActualizarCliente(id: number, payload: ClienteDatos) {
   return http.put<Cliente>(`/admin/clientes/${id}`, payload)
 }
 
-export function apiEliminarCliente(id: number) {
-  return http.delete(`/admin/clientes/${id}`)
+export function apiDeshabilitarCliente(id: number) {
+  return http.post(`/admin/clientes/${id}/deshabilitar`)
+}
+
+export function apiListarContactos(clienteId: number) {
+  return http.get<Contacto[]>(`/admin/clientes/${clienteId}/contactos`)
+}
+
+export function apiCrearContacto(clienteId: number, payload: ContactoDatos) {
+  return http.post<Contacto>(`/admin/clientes/${clienteId}/contactos`, payload)
+}
+
+export function apiActualizarContacto(clienteId: number, contactoId: number, payload: ContactoDatos) {
+  return http.put<Contacto>(`/admin/clientes/${clienteId}/contactos/${contactoId}`, payload)
+}
+
+export function apiEliminarContacto(clienteId: number, contactoId: number) {
+  return http.delete(`/admin/clientes/${clienteId}/contactos/${contactoId}`)
 }
 
 export function apiListarClientesFinales() {
@@ -186,6 +201,61 @@ export function apiCrearBloque(payload: Record<string, unknown>) {
 
 export function apiActualizarBloque(id: string, payload: Record<string, unknown>) {
   return http.put(`/admin/catalogo/bloques/${id}`, payload)
+}
+
+interface VarianteGuardada {
+  id: number
+  condicion?: Record<string, unknown> | null
+  omitir?: boolean
+  flagAConfirmar?: boolean
+  flagNotaImportante?: boolean
+  flagDesvio?: boolean
+  orden?: number
+}
+
+interface BloqueGuardado {
+  id: string
+  tipoBloque?: string | null
+  especial?: string | null
+  ordenSugerido?: number | null
+  variantes?: VarianteGuardada[]
+}
+
+/** La variante sin condición es el texto que sale cuando ninguna otra aplica. */
+export function varianteBase<V extends { condicion?: Record<string, unknown> | null }>(variantes: V[] = []): V | null {
+  return variantes.find((v) => !v.condicion || !Object.keys(v.condicion).length) ?? variantes[0] ?? null
+}
+
+/**
+ * Guarda el título de un bloque y su texto base. El servidor recibe condición, párrafos y viñetas
+ * como JSON en texto, y pisa con vacío lo que no viaja: por eso se reenvía la variante completa.
+ */
+export async function apiGuardarTextoBloque(
+  bloque: BloqueGuardado,
+  texto: { titulo: string; tipoBloque?: string; parrafos: string[]; bullets: Array<{ n: number; t: string; flags?: string[] }> },
+) {
+  await apiActualizarBloque(bloque.id, {
+    id: bloque.id,
+    titulo: texto.titulo,
+    tipoBloque: texto.tipoBloque ?? bloque.tipoBloque ?? null,
+    especial: bloque.especial ?? null,
+    ordenSugerido: bloque.ordenSugerido ?? null,
+  })
+  const base = varianteBase(bloque.variantes)
+  const contenido = { parrafos: JSON.stringify(texto.parrafos), bullets: JSON.stringify(texto.bullets) }
+  if (base) {
+    await apiActualizarVariante(bloque.id, base.id, {
+      ...contenido,
+      condicion: JSON.stringify(base.condicion ?? {}),
+      omitir: base.omitir ?? false,
+      flagAConfirmar: base.flagAConfirmar ?? false,
+      flagNotaImportante: base.flagNotaImportante ?? false,
+      flagDesvio: base.flagDesvio ?? false,
+      orden: base.orden ?? 0,
+    })
+  } else if (texto.parrafos.length || texto.bullets.length) {
+    await apiCrearVariante(bloque.id, { ...contenido, condicion: '{}' })
+  }
 }
 
 export function apiActualizarVariante(bloqueId: string, varianteId: number, payload: Record<string, unknown>) {

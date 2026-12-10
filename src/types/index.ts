@@ -521,8 +521,28 @@ export interface Cliente {
   telefono?: string | null
   ciudad?: string | null
   direccion?: string | null
+  provincia?: string | null
+  pais?: string | null
+  condicionIva?: CondicionIva | null
+  sitioWeb?: string | null
+  observaciones?: string | null
   activo: boolean
 }
+
+export type CondicionIva = 'responsable_inscripto' | 'monotributo' | 'exento' | 'consumidor_final' | 'exterior'
+
+export type ClienteDatos = Omit<Cliente, 'id' | 'activo'>
+
+export interface Contacto {
+  id: number
+  clienteId: number
+  nombre: string
+  email?: string | null
+  telefono?: string | null
+  cargo?: string | null
+}
+
+export type ContactoDatos = Omit<Contacto, 'id' | 'clienteId'>
 
 export interface ClienteFinal {
   id: number

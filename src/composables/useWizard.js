@@ -1,7 +1,7 @@
 import { reactive, shallowRef, readonly, computed, watchEffect } from 'vue'
 import { numerarItems } from '@/domain/numeracion.js'
 import { resolverCondiciones, resolverEquipos } from '@/domain/cotizacion.js'
-import { cabeceraGuardada, construirCotizacionGuardada, itemDesdeGuardado, relacionGuardada } from '@/domain/documento.js'
+import { cabeceraGuardada, construirCotizacionGuardada, itemDesdeGuardado, textosEditadosDe, relacionGuardada } from '@/domain/documento.js'
 import { procesoParaBomba } from '@/data/catalogo/parametros.js'
 import { COMERCIAL_DEFAULT } from '@/data/textos.js'
 import { apiResolverItem } from '@/api/resolucion'
@@ -306,6 +306,10 @@ async function cargarDocumento() {
   await apiActualizarNotas(id, notasParaGuardar(_form))
   await guardarOrden()
   const { data } = await apiGetCotizacionGuardada(id)
+  for (const guardado of data.items) {
+    const item = _form.items.find((it) => it.backendId === guardado.id)
+    if (item) item.textosEditados = textosEditadosDe(guardado)
+  }
   return construirCotizacionGuardada(data, _form)
 }
 

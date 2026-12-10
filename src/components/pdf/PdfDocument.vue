@@ -95,9 +95,9 @@ async function onRestaurar() {
     if (meta.tipo === 'bloque') {
       await apiEditarBloque(props.cotizacion.cotId, meta.bloqueResueltoId, null)
     } else if (meta.tipo === 'intro') {
-      await apiEditarTextosCotizacion(meta.cotId, { introEditada: null })
+      await apiEditarTextosCotizacion(meta.cotId, { introEditada: '' })
     } else if (meta.tipo === 'textoPuente') {
-      await apiEditarTextosCotizacion(meta.cotId, { textoPuenteEditado: null })
+      await apiEditarTextosCotizacion(meta.cotId, { textoPuenteEditado: '' })
     }
     cerrarEditor()
     emit('bloqueEditado')

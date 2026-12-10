@@ -49,6 +49,11 @@ export function relacionGuardada(tipo) {
   return RELACION_GUARDADA[tipo] ?? tipo ?? 'principal'
 }
 
+/** El servidor recrea las secciones en cada guardado del ítem: lo editado a mano tiene que viajar de vuelta. */
+export function textosEditadosDe(guardado) {
+  return Object.fromEntries((guardado.bloques ?? []).filter((b) => b.textoEditado).map((b) => [b.bloqueId, b.textoEditado]))
+}
+
 export function itemDesdeGuardado(guardado) {
   const ajustadas = guardado.bloques ?? []
   return {
@@ -66,6 +71,7 @@ export function itemDesdeGuardado(guardado) {
     campos: { ...guardado.campos },
     bloquesExcluidos: ajustadas.filter((b) => !b.incluido).map((b) => b.bloqueId),
     detallesBloque: Object.fromEntries(ajustadas.filter((b) => b.detallePuntual).map((b) => [b.bloqueId, b.detallePuntual])),
+    textosEditados: textosEditadosDe(guardado),
     equiposIds: [],
   }
 }

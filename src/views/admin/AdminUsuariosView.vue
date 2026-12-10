@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { apiListarUsuarios, apiCrearUsuario, apiActualizarUsuario, apiCambiarRoles, apiCambiarPasswordAdmin } from '@/api/admin'
+import { apiListarUsuarios, apiCrearUsuario, apiCambiarEstadoUsuario, apiCambiarRoles, apiCambiarPasswordAdmin } from '@/api/admin'
 import type { UsuarioAdmin, Rol } from '@/types'
 
 const ROLES: Rol[] = ['ADMIN', 'TECNICO', 'COMERCIAL', 'GESTOR']
@@ -99,7 +99,7 @@ async function cambiarPassword(id: number) {
 
 async function toggleActivo(u: UsuarioAdmin) {
   try {
-    await apiActualizarUsuario(u.id, { activo: !u.activo } as Partial<UsuarioAdmin>)
+    await apiCambiarEstadoUsuario(u.id, !u.activo)
     await cargar()
   } catch {
     error.value = 'No se pudo actualizar el usuario.'

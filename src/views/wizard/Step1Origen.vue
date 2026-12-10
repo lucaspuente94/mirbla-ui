@@ -103,7 +103,7 @@ const cotizacionesFiltradas = computed(() => {
   return cotizaciones.value.filter(
     (c) =>
       c.referenciaInterna?.toLowerCase().includes(q) ||
-      c.cliente?.toLowerCase().includes(q) ||
+      c.cliente?.razonSocial?.toLowerCase().includes(q) ||
       c.nombreProyecto?.toLowerCase().includes(q) ||
       c.proyecto?.toLowerCase().includes(q),
   )

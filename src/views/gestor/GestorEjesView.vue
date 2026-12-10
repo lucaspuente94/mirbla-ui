@@ -88,9 +88,27 @@ async function agregarValor() {
   savingNuevo.value = true
   errorNuevo.value = ''
   try {
-    const { data } = await apiCrearValorEje(eje.id, nuevoValor.value)
+    const codigo = nuevoValor.value.codigo.trim().toUpperCase().replace(/\s+/g, '_')
+    const id = `${eje.id}:${codigo}`
+    // El servidor pisa el valor existente si el id se repite.
+    if (eje.valores?.some((v) => v.id === id)) {
+      errorNuevo.value = `Ya hay un valor con el código ${codigo}.`
+      return
+    }
+    const etiqueta = nuevoValor.value.etiqueta.trim()
+    const descripcion = nuevoValor.value.descripcion.trim()
+    await apiCrearValorEje(eje.id, {
+      id,
+      etiqueta,
+      codigoCorto: codigo,
+      textoComercial: descripcion || null,
+      textoDraft: false,
+      subCodigo: null,
+      condicion: null,
+      orden: eje.valores?.length ?? 0,
+    })
     if (!eje.valores) eje.valores = []
-    eje.valores.push(data as ValorEje)
+    eje.valores.push({ id, codigo, etiqueta, descripcion: descripcion || undefined })
     nuevoValor.value = { codigo: '', etiqueta: '', descripcion: '' }
     showNuevoValor.value = false
   } catch {

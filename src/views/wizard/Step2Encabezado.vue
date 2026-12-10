@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch, onMounted, shallowRef } from 'vue'
 import { useWizard } from '@/composables/useWizard.js'
-import { apiListarClientes } from '@/api/admin.ts'
+import { apiListarClientes, apiListarContactos } from '@/api/admin.ts'
+import ClientePanel from '@/components/clientes/ClientePanel.vue'
 import { UNIDADES_PRESION, UNIDADES_CAUDAL } from '@/domain/unidades.js'
 import { PARAMETROS_PROCESO, parametroPorId, unidadCanonica } from '@/data/catalogo/parametros.js'
 import WizardFooter from '@/components/wizard/WizardFooter.vue'
@@ -33,6 +34,39 @@ onMounted(async () => {
 function onClienteChange() {
   form.clienteId = clientes.value.find((c) => c.razonSocial === form.cliente)?.id ?? null
 }
+
+// ── Ficha del cliente sin salir de la cotización ────────────
+const fichaAbierta = shallowRef(false)
+const clienteEnFicha = shallowRef(null)
+const contactos = ref([])
+const clienteElegido = computed(() => clientes.value.find((c) => c.id === form.clienteId) ?? null)
+
+function abrirFicha(cliente) {
+  clienteEnFicha.value = cliente
+  fichaAbierta.value = true
+}
+
+function alGuardarCliente(cliente, personas) {
+  clientes.value = [...clientes.value.filter((c) => c.id !== cliente.id), cliente]
+    .sort((a, b) => a.razonSocial.localeCompare(b.razonSocial, 'es'))
+  errorClientes.value = false
+  form.cliente = cliente.razonSocial
+  form.clienteId = cliente.id
+  contactos.value = personas
+  if (!form.contacto && personas.length) form.contacto = personas[0].nombre
+  fichaAbierta.value = false
+}
+
+watch(() => form.clienteId, async (id) => {
+  contactos.value = []
+  if (!id) return
+  try {
+    const { data } = await apiListarContactos(id)
+    if (form.clienteId === id) contactos.value = data
+  } catch {
+    // Sin sugerencias el contacto se escribe a mano.
+  }
+}, { immediate: true })
 
 watch(
   () => [form.cliente, form.fecha],
@@ -135,10 +169,16 @@ const pistaPropuesta = computed(() => {
           </div>
 
           <div class="field">
-            <label class="field-label" for="cliente">
-              Cliente <span class="required">*</span>
-              <span v-if="cargandoClientes" class="field-hint">cargando…</span>
-            </label>
+            <div class="cliente-cab">
+              <label class="field-label" for="cliente">
+                Cliente <span class="required">*</span>
+                <span v-if="cargandoClientes" class="field-hint">cargando…</span>
+              </label>
+              <span class="cliente-acciones">
+                <button v-if="clienteElegido" type="button" class="enlace" @click="abrirFicha(clienteElegido)">Ver ficha</button>
+                <button type="button" class="enlace" @click="abrirFicha(null)">+ Nuevo cliente</button>
+              </span>
+            </div>
             <!-- Selector con API -->
             <template v-if="clientes.length > 0">
               <select id="cliente" v-model="form.cliente" class="field-input" @change="onClienteChange">
@@ -155,7 +195,10 @@ const pistaPropuesta = computed(() => {
           </div>
           <div class="field">
             <label class="field-label" for="contacto">Contacto (Atte.)</label>
-            <input id="contacto" v-model="form.contacto" type="text" class="field-input" placeholder="Ing. García" />
+            <input id="contacto" v-model="form.contacto" type="text" class="field-input" placeholder="Ing. García" list="contactos-cliente" autocomplete="off" />
+            <datalist id="contactos-cliente">
+              <option v-for="c in contactos" :key="c.id" :value="c.nombre">{{ c.cargo }}</option>
+            </datalist>
           </div>
           <div class="field">
             <label class="field-label" for="proyecto">Proyecto <span class="field-hint">si se carga, la introducción lo menciona</span></label>
@@ -273,11 +316,19 @@ const pistaPropuesta = computed(() => {
 
     <p v-if="errorGuardado" class="step-error" role="alert">{{ errorGuardado }}</p>
     <WizardFooter @prev="prevStep" @next="handleNext" :nextDisabled="form.guardandoEnBackend" :nextLabel="form.guardandoEnBackend ? 'Guardando…' : 'Siguiente'" />
+    <ClientePanel
+      :abierto="fichaAbierta" :cliente="clienteEnFicha" :puede-dar-de-baja="false"
+      @cerrar="fichaAbierta = false" @guardado="alGuardarCliente"
+    />
   </div>
 </template>
 
 <style scoped>
 .step-content { max-width: 880px; }
+.cliente-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.cliente-acciones { display: flex; gap: var(--space-3); }
+.enlace { font-size: var(--font-size-xs); font-weight: 600; color: var(--color-primary); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; transition: color 200ms ease; }
+.enlace:hover { color: var(--color-accent); }
 
 .card { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
 .card-title { font-size: var(--font-size-lg); font-weight: 600; }
