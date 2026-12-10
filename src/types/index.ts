@@ -473,7 +473,6 @@ export interface Dashboard {
     listas: number
     montoMes: Array<{ moneda: string; total: number; ofertas: number }>
     horasCiclo: number | null
-    porVencer: FilaDashboard[]
   } | null
   general: {
     porEstado: Partial<Record<EstadoCotizacion, number>>

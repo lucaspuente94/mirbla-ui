@@ -72,6 +72,8 @@ export function itemDesdeGuardado(guardado) {
     bloquesExcluidos: ajustadas.filter((b) => !b.incluido).map((b) => b.bloqueId),
     detallesBloque: Object.fromEntries(ajustadas.filter((b) => b.detallePuntual).map((b) => [b.bloqueId, b.detallePuntual])),
     textosEditados: textosEditadosDe(guardado),
+    imagenClave: guardado.imagenClave ?? null,
+    imagenUrl: guardado.imagenUrl ?? null,
     equiposIds: [],
   }
 }

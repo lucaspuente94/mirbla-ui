@@ -52,7 +52,6 @@ function monto(n: number) {
   return new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(n)
 }
 
-const vence = (f: FilaDashboard) => (f.dias <= 0 ? 'vence hoy' : f.dias === 1 ? 'vence mañana' : `vence en ${f.dias} días`)
 const abrirTecnica = (f: FilaDashboard) => router.push(`/cotizaciones/${f.id}`)
 const abrirComercial = (f: FilaDashboard) => router.push(`/comercial/${f.id}`)
 </script>
@@ -162,7 +161,6 @@ const abrirComercial = (f: FilaDashboard) => router.push(`/comercial/${f.id}`)
           </div>
           <div class="columnas">
             <ListaPendientes titulo="Esperan precio" :filas="comercial.pendientes" vacio="No hay cotizaciones esperando precio." accion="Cotizar" alerta @abrir="abrirComercial" />
-            <ListaPendientes titulo="Ofertas por vencer" :filas="comercial.porVencer" vacio="Ninguna oferta vence en los próximos 7 días." accion="Ver" :dias="vence" @abrir="abrirComercial" />
           </div>
         </section>
 

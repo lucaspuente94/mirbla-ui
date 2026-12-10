@@ -73,7 +73,7 @@ function bloqueEsEditado(bloqueId) { return !!textosEditados.value[bloqueId] }
         <span v-if="item.cantidad > 1 && precio != null" class="precio-sub">× {{ item.cantidad }}</span>
       </div>
 
-      <button class="btn-conf" @click="emit('editar')">Configurar</button>
+      <button class="btn-conf" @click="emit('editar')">Editar</button>
 
       <div class="card-actions">
         <button class="ib" @click="emit('mover', -1)" :disabled="index === 0" aria-label="Subir" title="Subir"><svg viewBox="0 0 16 16" fill="none"><path d="M8 12V4M5 7l3-3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>

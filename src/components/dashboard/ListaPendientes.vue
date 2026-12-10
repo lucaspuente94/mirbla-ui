@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { FilaDashboard } from '@/types'
 
-defineProps<{ titulo: string; filas: FilaDashboard[]; vacio: string; accion: string; alerta?: boolean; dias?: (f: FilaDashboard) => string }>()
+defineProps<{ titulo: string; filas: FilaDashboard[]; vacio: string; accion: string; alerta?: boolean }>()
 defineEmits<{ abrir: [fila: FilaDashboard] }>()
 
 const antiguedad = (f: FilaDashboard) => (f.dias <= 0 ? 'hoy' : f.dias === 1 ? 'hace 1 día' : `hace ${f.dias} días`)
@@ -18,7 +18,7 @@ const antiguedad = (f: FilaDashboard) => (f.dias <= 0 ? 'hoy' : f.dias === 1 ? '
           <strong>{{ f.cliente || 'Sin cliente' }}</strong>
           <small>{{ f.nota || f.proyecto || 'Sin proyecto' }}</small>
         </span>
-        <span class="dias" :class="{ viejo: !dias && f.dias >= 3 }">{{ dias ? dias(f) : antiguedad(f) }}</span>
+        <span class="dias" :class="{ viejo: f.dias >= 3 }">{{ antiguedad(f) }}</span>
         <button class="btn btn--ghost btn--sm" @click.stop="$emit('abrir', f)">{{ accion }}</button>
       </li>
     </ul>
