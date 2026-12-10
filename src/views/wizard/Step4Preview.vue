@@ -107,7 +107,7 @@ function volverAlInicio() {
       <Transition name="fade" mode="out-in">
         <div v-if="cargaState === 'ok'" key="doc" class="pdf-scale-outer" :style="{ height: alturaEscalada, '--s': escala }">
           <div class="pdf-scale-inner">
-            <PdfDocument ref="pdfDocRef" :cotizacion="cotizacion" />
+            <PdfDocument ref="pdfDocRef" :cotizacion="cotizacion" :editable="true" @bloqueEditado="cargar" />
           </div>
         </div>
         <div v-else-if="cargaState === 'error'" key="error" class="doc-estado" role="alert">
@@ -184,7 +184,7 @@ function volverAlInicio() {
 
 .pdf-live-preview { flex: 1; margin: 0 var(--space-8) var(--space-6); background: var(--color-neutral-200); background-image: radial-gradient(var(--color-neutral-300) 0.8px, transparent 0.8px); background-size: 14px 14px; border-radius: var(--radius-lg); padding: var(--space-6); border: 1px solid var(--color-neutral-300); }
 .pdf-scale-outer { width: calc(794px * var(--s)); margin: 0 auto; position: relative; transition: height 200ms ease, width 200ms ease; }
-.pdf-scale-inner { position: absolute; top: 0; left: 0; transform: scale(var(--s)); transform-origin: top left; width: 794px; pointer-events: none; transition: transform 200ms var(--ease-move); }
+.pdf-scale-inner { position: absolute; top: 0; left: 0; transform: scale(var(--s)); transform-origin: top left; width: 794px; transition: transform 200ms var(--ease-move); }
 .pdf-scale-inner :deep(.pdf-page) { box-shadow: 0 6px 28px rgba(22, 27, 38, 0.18); margin-bottom: 20px; }
 
 .doc-aviso { margin: 0 var(--space-8) var(--space-3); padding: 8px 12px; border-radius: var(--radius-md); font-size: var(--font-size-sm); font-weight: 500; color: var(--color-warning); background: var(--color-warning-light); }

@@ -48,6 +48,7 @@ export interface ItemPayload {
   campos: Record<string, unknown>
   bloquesExcluidos: string[]
   detallesBloque: Record<string, string>
+  textosEditados: Record<string, string>
 }
 
 export function apiAgregarItem(id: number, payload: ItemPayload) {
@@ -108,4 +109,12 @@ export function apiNuevaRevision(id: number) {
 // ── PDF ────────────────────────────────────────────────────
 export function apiGenerarPdfTecnico(id: number) {
   return http.post<PdfResponse>(`/pdf/cotizaciones/${id}/tecnico`)
+}
+
+export function apiEditarBloque(cotId: number, bloqueResueltoId: number, textoEditado: string | null) {
+  return http.patch(`/cotizaciones/${cotId}/bloques/${bloqueResueltoId}`, { textoEditado })
+}
+
+export function apiEditarTextosCotizacion(cotId: number, payload: { introEditada?: string | null; textoPuenteEditado?: string | null }) {
+  return http.patch(`/cotizaciones/${cotId}/textos`, payload)
 }

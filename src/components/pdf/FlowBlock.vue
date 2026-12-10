@@ -1,11 +1,24 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { CATALOGO_SVG, SVG_PLACEHOLDER } from '@/data/catalogoImagenes.js'
 import { EMPRESA } from '@/data/textos.js'
 
 const props = defineProps({
   block: { type: Object, required: true },
+  editable: { type: Boolean, default: false },
 })
+
+const emit = defineEmits(['editar'])
+
+const TIPOS_EDITABLES = new Set(['intro', 'parrafo', 'bloqueTitulo', 'bullet', 'nota', 'garantia'])
+const esEditable = computed(() => props.editable && TIPOS_EDITABLES.has(props.block.t) && !!props.block.editMeta)
+
+const wrapperRef = ref(null)
+
+function onClickWrapper(e) {
+  if (!esEditable.value) return
+  emit('editar', props.block, wrapperRef.value?.getBoundingClientRect() ?? e.target.getBoundingClientRect())
+}
 
 const CONFIRMAR = 'A confirmar en ingeniería de detalle'
 
@@ -54,7 +67,17 @@ function segmentos(texto = '', rotulo = false) {
   </div>
 
   <!-- Intro -->
-  <div v-else-if="block.t === 'intro'" class="fb intro">
+  <div
+    v-else-if="block.t === 'intro'"
+    ref="wrapperRef"
+    class="fb intro"
+    :class="{ 'fb-editable': esEditable }"
+    @click="onClickWrapper"
+  >
+    <span v-if="esEditable && block.esEditado" class="fb-editado-dot" title="Texto modificado" />
+    <button v-if="esEditable" class="fb-edit-btn" type="button" aria-label="Editar texto" @click.stop="onClickWrapper">
+      <svg viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2l7.5-7.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    </button>
     <p class="intro-sal">{{ block.saludo }}</p>
     <p class="intro-txt">{{ block.texto }}</p>
   </div>
@@ -84,20 +107,30 @@ function segmentos(texto = '', rotulo = false) {
   </div>
 
   <!-- Párrafo -->
-  <p
+  <div
     v-else-if="block.t === 'parrafo'"
-    class="fb parrafo"
-    :class="{
-      'parrafo--puente': block.estilo === 'puente',
-      'parrafo--detalle': block.estilo === 'detalle',
-      'parrafo--importante': block.estilo === 'importante' || tieneFlag('importante'),
-    }"
+    ref="wrapperRef"
+    :class="['fb-wrap', { 'fb-editable': esEditable && block.estilo !== 'detalle' }]"
+    @click="esEditable && block.estilo !== 'detalle' ? onClickWrapper($event) : undefined"
   >
-    <strong v-if="block.estilo === 'detalle'" class="detalle-rotulo">Aclaración: </strong>
-    <template v-for="(s, i) in segmentos(block.texto)" :key="i">
-      <strong v-if="s.b">{{ s.t }}</strong><template v-else>{{ s.t }}</template>
-    </template>
-  </p>
+    <span v-if="esEditable && block.esEditado && block.estilo !== 'detalle'" class="fb-editado-dot" title="Texto modificado" />
+    <button v-if="esEditable && block.estilo !== 'detalle'" class="fb-edit-btn" type="button" aria-label="Editar texto" @click.stop="onClickWrapper">
+      <svg viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2l7.5-7.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    </button>
+    <p
+      class="fb parrafo"
+      :class="{
+        'parrafo--puente': block.estilo === 'puente',
+        'parrafo--detalle': block.estilo === 'detalle',
+        'parrafo--importante': block.estilo === 'importante' || tieneFlag('importante'),
+      }"
+    >
+      <strong v-if="block.estilo === 'detalle'" class="detalle-rotulo">Aclaración: </strong>
+      <template v-for="(s, i) in segmentos(block.texto)" :key="i">
+        <strong v-if="s.b">{{ s.t }}</strong><template v-else>{{ s.t }}</template>
+      </template>
+    </p>
+  </div>
 
   <!-- Título de ítem -->
   <div v-else-if="block.t === 'itemTitulo'" class="fb item-title">
@@ -109,20 +142,42 @@ function segmentos(texto = '', rotulo = false) {
   <p v-else-if="block.t === 'kv'" class="fb kv"><strong>{{ block.k }}:</strong> {{ block.v }}</p>
 
   <!-- Título de bloque -->
-  <div v-else-if="block.t === 'bloqueTitulo'" class="fb bloque-title" :class="{ 'bloque-title--importante': tieneFlag('importante') }">
-    {{ block.titulo }}
-    <span v-if="tieneFlag('confirmar')" class="confirmar">{{ CONFIRMAR }}</span>
+  <div
+    v-else-if="block.t === 'bloqueTitulo'"
+    ref="wrapperRef"
+    :class="['fb-wrap', { 'fb-editable': esEditable }]"
+    @click="onClickWrapper"
+  >
+    <span v-if="esEditable && block.esEditado" class="fb-editado-dot" title="Texto modificado" />
+    <button v-if="esEditable" class="fb-edit-btn" type="button" aria-label="Editar texto" @click.stop="onClickWrapper">
+      <svg viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2l7.5-7.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="fb bloque-title" :class="{ 'bloque-title--importante': tieneFlag('importante') }">
+      {{ block.titulo }}
+      <span v-if="tieneFlag('confirmar')" class="confirmar">{{ CONFIRMAR }}</span>
+    </div>
   </div>
 
   <!-- Bullet -->
-  <div v-else-if="block.t === 'bullet'" class="fb comp-row" :class="`comp-row--n${block.n ?? 1}`">
-    <span class="comp-bul" :class="{ 'comp-bul--sub': block.n > 1 }">{{ bulletChar }}</span>
-    <span>
-      <template v-for="(s, i) in segmentos(block.texto, true)" :key="i">
-        <strong v-if="s.b">{{ s.t }}</strong><template v-else>{{ s.t }}</template>
-      </template>
-      <span v-if="tieneFlag('confirmar')" class="confirmar"> {{ CONFIRMAR }}</span>
-    </span>
+  <div
+    v-else-if="block.t === 'bullet'"
+    ref="wrapperRef"
+    :class="['fb-wrap', { 'fb-editable': esEditable }]"
+    @click="onClickWrapper"
+  >
+    <span v-if="esEditable && block.esEditado" class="fb-editado-dot" title="Texto modificado" />
+    <button v-if="esEditable" class="fb-edit-btn" type="button" aria-label="Editar texto" @click.stop="onClickWrapper">
+      <svg viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2l7.5-7.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="fb comp-row" :class="`comp-row--n${block.n ?? 1}`">
+      <span class="comp-bul" :class="{ 'comp-bul--sub': block.n > 1 }">{{ bulletChar }}</span>
+      <span>
+        <template v-for="(s, i) in segmentos(block.texto, true)" :key="i">
+          <strong v-if="s.b">{{ s.t }}</strong><template v-else>{{ s.t }}</template>
+        </template>
+        <span v-if="tieneFlag('confirmar')" class="confirmar"> {{ CONFIRMAR }}</span>
+      </span>
+    </div>
   </div>
 
   <!-- Tabla clave / valor -->
@@ -141,6 +196,11 @@ function segmentos(texto = '', rotulo = false) {
     <div class="diagram-caption">{{ block.caption }}</div>
   </div>
 
+  <!-- Adjunto R2 -->
+  <div v-else-if="block.t === 'adjunto'" class="fb adjunto-r2">
+    <img :src="block.url" class="adjunto-r2-img" alt="" />
+  </div>
+
   <!-- Nota -->
   <div v-else-if="block.t === 'nota'" class="fb nota" :class="{ 'nota--importante': block.flag === 'importante' }">
     <span class="nota-num">{{ block.i }})</span>
@@ -153,8 +213,19 @@ function segmentos(texto = '', rotulo = false) {
   </div>
 
   <!-- Garantía -->
-  <div v-else-if="block.t === 'garantia'" class="fb garantia">
-    <strong>Garantía técnica:</strong> <em>{{ block.texto }}</em>
+  <div
+    v-else-if="block.t === 'garantia'"
+    ref="wrapperRef"
+    :class="['fb-wrap', { 'fb-editable': esEditable }]"
+    @click="onClickWrapper"
+  >
+    <span v-if="esEditable && block.esEditado" class="fb-editado-dot" title="Texto modificado" />
+    <button v-if="esEditable" class="fb-edit-btn" type="button" aria-label="Editar texto" @click.stop="onClickWrapper">
+      <svg viewBox="0 0 14 14" fill="none"><path d="M9.5 2.5l2 2L4 12H2v-2l7.5-7.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    </button>
+    <div class="fb garantia">
+      <strong>Garantía técnica:</strong> <em>{{ block.texto }}</em>
+    </div>
   </div>
 
   <!-- Precio -->
@@ -233,6 +304,9 @@ function segmentos(texto = '', rotulo = false) {
 .diagram-svg :deep(svg) { height: 170px; width: auto; max-width: 100%; display: block; }
 .diagram-caption { font-size: 9px; font-weight: 600; color: #9AA1B0; text-transform: uppercase; letter-spacing: 0.06em; margin-top: 8px; text-align: center; }
 
+.adjunto-r2 { margin: 12px 0 6px; text-align: center; }
+.adjunto-r2-img { max-width: 100%; max-height: 240px; object-fit: contain; display: inline-block; }
+
 .nota { display: flex; gap: 6px; font-size: 11px; color: #353D50; line-height: 1.6; margin-bottom: 4px; }
 .nota-num { flex-shrink: 0; min-width: 18px; font-weight: 600; }
 .nota-desvio { display: inline-block; font-size: 8.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #A0720C; background: #FDF3DC; border: 1px solid #E8D5A8; padding: 0 5px; border-radius: 2px; margin-right: 6px; vertical-align: 1px; }
@@ -251,4 +325,56 @@ function segmentos(texto = '', rotulo = false) {
 .firma { margin-top: 18px; font-size: 11.5px; color: #4A5265; line-height: 1.6; }
 .firma-nombre { font-weight: 700; color: #232B3B; margin-top: 10px; }
 .firma-dir { font-size: 10px; color: #9AA1B0; }
+
+/* ═══ EDICIÓN INLINE ═══ */
+.fb-wrap { position: relative; }
+
+.fb-editable {
+  position: relative;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background 100ms ease, outline 100ms ease;
+}
+.fb-editable:hover {
+  background: rgba(59, 130, 246, 0.05);
+  outline: 1.5px dashed rgba(59, 130, 246, 0.35);
+}
+
+.fb-edit-btn {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  background: rgba(255,255,255,0.92);
+  border: 1px solid #D1D5DB;
+  border-radius: 3px;
+  color: #6B7385;
+  transition: opacity 120ms ease, color 120ms ease, background 120ms ease;
+  pointer-events: none;
+  z-index: 1;
+}
+.fb-editable:hover .fb-edit-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+.fb-edit-btn:hover { background: #fff; color: #1B2435; border-color: #9AA1B0; }
+.fb-edit-btn svg { width: 10px; height: 10px; }
+
+.fb-editado-dot {
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #D97706;
+  pointer-events: none;
+  z-index: 1;
+}
 </style>

@@ -4,6 +4,44 @@
 import { fechaLarga } from './cotizacion.js'
 import { GARANTIA_ESTANDAR } from '@/data/textos.js'
 
+/**
+ * Convierte texto plano con prefijos de viñeta al formato {parrafos, bullets}
+ * que usa construirFlujoItem.
+ * Formato: líneas con "• " = bullet n1, "  ○ " = bullet n2, "    - " = bullet n3,
+ * resto = párrafo; líneas vacías se omiten.
+ */
+export function parsearTextoBloque(texto) {
+  const parrafos = []
+  const bullets = []
+  for (const linea of (texto ?? '').split('\n')) {
+    const l = linea.trimEnd()
+    if (!l) continue
+    const b1 = l.match(/^•\s+(.+)/)
+    const b2 = l.match(/^\s+○\s+(.+)/)
+    const b3 = l.match(/^\s+-\s+(.+)/)
+    if (b1) bullets.push({ n: 1, t: b1[1], flags: [] })
+    else if (b2) bullets.push({ n: 2, t: b2[1], flags: [] })
+    else if (b3) bullets.push({ n: 3, t: b3[1], flags: [] })
+    else parrafos.push(l)
+  }
+  return { parrafos, bullets }
+}
+
+/**
+ * Serializa {parrafos, bullets} al formato de texto plano editable.
+ * Párrafos primero, luego bullets con sus prefijos.
+ */
+export function formatearTextoBloque(parrafos, bullets) {
+  const lineas = [...(parrafos ?? [])]
+  if (lineas.length && bullets?.length) lineas.push('')
+  for (const b of (bullets ?? [])) {
+    if (b.n === 2) lineas.push(`  ○ ${b.t}`)
+    else if (b.n === 3) lineas.push(`    - ${b.t}`)
+    else lineas.push(`• ${b.t}`)
+  }
+  return lineas.join('\n')
+}
+
 const RELACION_GUARDADA = { alternativa: 'alternativa_de' }
 const RELACION_DEL_FORM = { alternativa_de: 'alternativa' }
 
@@ -43,13 +81,22 @@ function leerJson(texto, vacio) {
 function seccionDelDocumento(seccion) {
   const texto = leerJson(seccion.textoResuelto, {})
   const marcas = leerJson(seccion.flags, {})
+  const esEditado = !!seccion.textoEditado
+  const contenido = esEditado
+    ? parsearTextoBloque(seccion.textoEditado)
+    : { parrafos: texto.parrafos ?? [], bullets: (texto.bullets ?? []).map((b) => ({ n: b.n ?? 1, t: String(b.t ?? ''), flags: b.flags ?? [] })) }
   return {
     id: seccion.bloqueId,
+    bloqueResueltoId: seccion.id,
     titulo: seccion.titulo ?? '',
     incluido: seccion.incluido,
     activado: true,
-    parrafos: texto.parrafos ?? [],
-    bullets: (texto.bullets ?? []).map((b) => ({ n: b.n ?? 1, t: String(b.t ?? ''), flags: b.flags ?? [] })),
+    parrafos: contenido.parrafos,
+    bullets: contenido.bullets,
+    parrafosOriginales: (texto.parrafos ?? []),
+    bulletsOriginales: (texto.bullets ?? []).map((b) => ({ n: b.n ?? 1, t: String(b.t ?? ''), flags: b.flags ?? [] })),
+    textoEditado: seccion.textoEditado ?? null,
+    esEditado,
     tabla: null,
     flags: ['confirmar', 'importante', 'desvio'].filter((marca) => marcas[marca]),
     detalle: seccion.detallePuntual ?? '',
@@ -67,6 +114,7 @@ function itemDelDocumento(guardado) {
     tag: guardado.tag ?? '',
     detalle: guardado.detallePuntual ?? '',
     svgKey: null,
+    imagenUrl: guardado.imagenUrl ?? null,
     bloques: (guardado.bloques ?? []).map(seccionDelDocumento),
     equipos: [],
   }
@@ -79,7 +127,6 @@ export function cabeceraGuardada(guardada) {
     ciudad: guardada.ciudad ?? '',
     fecha: guardada.fecha,
     cliente: guardada.cliente?.razonSocial ?? '',
-    clienteFinal: guardada.clienteFinal?.razonSocial ?? '',
     contacto: guardada.contacto ?? '',
     prNumero: guardada.prNumero ?? '',
     nombreProyecto: guardada.proyecto ?? '',
@@ -94,11 +141,14 @@ export function construirCotizacionGuardada(guardada, form) {
   const idLocal = new Map(form.items.map((it) => [it.backendId, it.id]))
   const comercial = form.comercial ?? { incluir: false, precios: {} }
   const notas = guardada.notas.map((n) => ({ texto: n.texto, tipo: n.tipo ?? 'aclaracion' }))
+  const introEditada = guardada.introEditada ?? null
+  const textoPuenteEditado = guardada.textoPuenteEditado ?? null
   return {
+    cotId: form.cotizacionId,
     meta: {
       ciudad: form.ciudad,
       fechaTexto: fechaLarga(form.fecha),
-      cliente: [form.cliente, form.clienteFinal].filter(Boolean).join('; '),
+      cliente: form.cliente,
       contacto: form.contacto,
       refInterna: `${guardada.referenciaInterna ?? ''}${guardada.revision > 1 ? ` rev${guardada.revision}` : ''}`,
       prNumero: form.prNumero,
@@ -107,12 +157,14 @@ export function construirCotizacionGuardada(guardada, form) {
     },
     tipoPropuesta: form.tipoPropuesta ?? 'firme',
     unidades: { ...form.unidades },
-    intro: guardada.introGenerada,
+    intro: introEditada ?? guardada.introGenerada,
+    introEditada,
     condiciones: {
       lista: guardada.condiciones.map((c) => ({ parametro: c.parametro, valor: c.valorTexto, observacion: c.observacion ?? '' })),
       equipos: [],
     },
-    textoPuente: guardada.textoPuenteGenerado,
+    textoPuente: textoPuenteEditado ?? guardada.textoPuenteGenerado,
+    textoPuenteEditado,
     items,
     notas,
     hayDesvios: notas.some((n) => n.tipo === 'desvio'),

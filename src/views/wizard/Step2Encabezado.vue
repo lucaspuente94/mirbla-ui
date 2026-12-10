@@ -21,7 +21,7 @@ onMounted(async () => {
   try {
     cargandoClientes.value = true
     const { data } = await apiListarClientes()
-    clientes.value = (data ?? []).map((c) => ({ ...c, nombre: c.razonSocial }))
+    clientes.value = data ?? []
   } catch {
     errorClientes.value = true
     clientes.value = []
@@ -30,28 +30,8 @@ onMounted(async () => {
   }
 })
 
-const clienteSeleccionado = computed(() =>
-  clientes.value.find((c) => c.nombre === form.cliente) ?? null,
-)
-
-const clientesFinalesDisponibles = computed(
-  () => clienteSeleccionado.value?.clientesFinales ?? [],
-)
-
 function onClienteChange() {
-  // Si cambia el cliente, limpiar el cliente final salvo que siga siendo válido
-  const finales = clienteSeleccionado.value?.clientesFinales ?? []
-  const sigueValido = finales.some((cf) => cf.nombre === form.clienteFinal)
-  if (!sigueValido) {
-    form.clienteFinal = ''
-    form.clienteFinalId = null
-  }
-  form.clienteId = clienteSeleccionado.value?.id ?? null
-}
-
-function onClienteFinalChange() {
-  const cf = clientesFinalesDisponibles.value.find((c) => c.nombre === form.clienteFinal)
-  form.clienteFinalId = cf?.id ?? null
+  form.clienteId = clientes.value.find((c) => c.razonSocial === form.cliente)?.id ?? null
 }
 
 watch(
@@ -163,27 +143,14 @@ const pistaPropuesta = computed(() => {
             <template v-if="clientes.length > 0">
               <select id="cliente" v-model="form.cliente" class="field-input" @change="onClienteChange">
                 <option value="" disabled>Seleccioná un cliente</option>
-                <option v-for="c in clientes" :key="c.id" :value="c.nombre">{{ c.nombre }}</option>
-                <option v-if="form.cliente && !clientes.some((c) => c.nombre === form.cliente)" :value="form.cliente">{{ form.cliente }}</option>
+                <option v-for="c in clientes" :key="c.id" :value="c.razonSocial">{{ c.razonSocial }}</option>
+                <option v-if="form.cliente && !clientes.some((c) => c.razonSocial === form.cliente)" :value="form.cliente">{{ form.cliente }}</option>
               </select>
             </template>
             <!-- Fallback texto libre si la lista viene vacía o hay error -->
             <template v-else>
               <input id="cliente" v-model="form.cliente" type="text" class="field-input" placeholder="Ej.: POSCO" :aria-describedby="errorClientes ? 'cliente-error' : undefined" />
               <span v-if="errorClientes" id="cliente-error" class="field-warn">No se pudo cargar la lista de clientes. Escribí el nombre.</span>
-            </template>
-          </div>
-          <div class="field">
-            <label class="field-label" for="cliente-final">Cliente final <span class="field-hint">si cotizás a un contratista</span></label>
-            <!-- Selector de clientes finales si el cliente tiene -->
-            <template v-if="clientesFinalesDisponibles.length > 0">
-              <select id="cliente-final" v-model="form.clienteFinal" class="field-input" @change="onClienteFinalChange">
-                <option value="">— Sin cliente final —</option>
-                <option v-for="cf in clientesFinalesDisponibles" :key="cf.id" :value="cf.nombre">{{ cf.nombre }}</option>
-              </select>
-            </template>
-            <template v-else>
-              <input id="cliente-final" v-model="form.clienteFinal" type="text" class="field-input" placeholder="Ej.: PAMPA Energía" />
             </template>
           </div>
           <div class="field">

@@ -8,13 +8,13 @@ const RELACIONES: Record<string, string> = { alternativa_de: 'Alternativa', opci
 const PROPUESTAS: Record<string, string> = { firme: 'Firme', budget: 'Budget' }
 
 const secciones = (it: ItemGuardado) => it.bloques.filter((b) => b.incluido && b.titulo).map((b) => b.titulo as string)
+const cantTextosEditados = (it: ItemGuardado) => it.bloques.filter((b) => b.esEditado).length
 </script>
 
 <template>
   <div class="resumen">
     <dl class="datos">
       <div><dt>Cliente</dt><dd>{{ guardada.cliente?.razonSocial || '—' }}</dd></div>
-      <div v-if="guardada.clienteFinal"><dt>Cliente final</dt><dd>{{ guardada.clienteFinal.razonSocial }}</dd></div>
       <div v-if="guardada.contacto"><dt>Contacto (Atte.)</dt><dd>{{ guardada.contacto }}</dd></div>
       <div v-if="guardada.proyecto"><dt>Proyecto</dt><dd>{{ guardada.proyecto }}</dd></div>
       <div v-if="guardada.prNumero"><dt>N° P.R.</dt><dd>{{ guardada.prNumero }}</dd></div>
@@ -40,6 +40,7 @@ const secciones = (it: ItemGuardado) => it.bloques.filter((b) => b.incluido && b
             <span class="item-num">{{ it.numeroDisplay }}</span>
             <span class="item-titulo">{{ it.titulo || 'Ítem sin título' }}</span>
             <span v-if="RELACIONES[it.relacion]" class="rel">{{ RELACIONES[it.relacion] }}</span>
+            <span v-if="cantTextosEditados(it) > 0" class="badge-editado" :title="`${cantTextosEditados(it)} sección${cantTextosEditados(it) > 1 ? 'es con' : ' con'} texto editado`">✎ {{ cantTextosEditados(it) }}</span>
             <span class="item-cant">× {{ it.cantidad }}</span>
           </div>
           <p v-if="it.codigoConfiguracionGenerado || it.tag" class="item-meta">
@@ -82,6 +83,7 @@ const secciones = (it: ItemGuardado) => it.bloques.filter((b) => b.incluido && b
 .item-num { font-family: var(--font-mono); font-size: var(--font-size-xs); font-weight: 700; color: var(--color-primary); background: var(--color-primary-light); padding: 2px 8px; border-radius: var(--radius-sm); flex-shrink: 0; }
 .item-titulo { flex: 1; min-width: 0; font-size: var(--font-size-sm); font-weight: 700; }
 .item-cant { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--color-text-secondary); flex-shrink: 0; }
+.badge-editado { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: var(--radius-full); background: #FFF3CD; color: #92650A; border: 1px solid #F5C842; font-size: var(--font-size-xs); font-weight: 600; white-space: nowrap; flex-shrink: 0; }
 .rel { display: inline-block; padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-warning-light); color: var(--color-warning); font-size: var(--font-size-xs); font-weight: 600; white-space: nowrap; }
 .item-meta { display: flex; flex-wrap: wrap; gap: var(--space-3); margin: var(--space-2) 0 0; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
 .item-meta code { font-family: var(--font-mono); overflow-wrap: anywhere; }

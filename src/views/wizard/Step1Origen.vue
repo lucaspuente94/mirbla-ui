@@ -14,7 +14,6 @@ const cotizaciones = ref([])
 const opciones = [
   { key: 'nueva', titulo: 'Desde cero', desc: 'Encabezado vacío, catálogo completo. Para un pedido nuevo.', icon: 'doc-new' },
   { key: 'basada', titulo: 'Basada en otra', desc: 'Copia ítems, condiciones y notas de una oferta anterior. Cambiás lo que haga falta.', icon: 'copy' },
-  { key: 'revision', titulo: 'Nueva revisión', desc: 'Misma referencia, rev2, rev3… Fecha de hoy y todo lo demás igual.', icon: 'refresh' },
 ]
 
 onMounted(async () => {
@@ -64,8 +63,6 @@ async function handleNext() {
       cargarEnForm({
         cliente: data.cliente?.razonSocial ?? '',
         clienteId: data.cliente?.id ?? null,
-        clienteFinal: data.clienteFinal?.razonSocial ?? '',
-        clienteFinalId: data.clienteFinal?.id ?? null,
         refInterna: data.referenciaInterna ?? '',
         prNumero: data.prNumero ?? '1433',
         revision: data.revision > 1 ? `rev${data.revision}` : '',

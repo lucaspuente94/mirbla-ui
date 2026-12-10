@@ -3,14 +3,17 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { usePaginacion } from '@/composables/usePaginacion.js'
 import CatalogoArbol from './CatalogoArbol.vue'
 import FlowBlock from '@/components/pdf/FlowBlock.vue'
+import EditorBloque from '@/components/pdf/EditorBloque.vue'
 import { useCatalogoStore } from '@/stores/catalogo'
 import { useAuthStore } from '@/stores/auth'
 import { apiResolverItem, apiSugerirBomba } from '@/api/resolucion'
 import { adaptarItemResuelto } from '@/domain/adaptarItemResuelto'
 import { construirFlujoItem } from '@/domain/flujo.js'
+import { formatearTextoBloque } from '@/domain/documento.js'
 import { RELACIONES } from '@/domain/numeracion.js'
 import { presion, caudal, moneda as fmtMoneda } from '@/domain/unidades.js'
 import { alternar, depurar, estaElegido, idsElegidos, reglaQueExcluye } from '@/domain/nomenclador'
+import { apiSubirImagenItem } from '@/api/imagenes'
 
 const props = defineProps({
   item: { type: Object, default: null },
@@ -28,6 +31,47 @@ const catalogoStore = useCatalogoStore()
 const authStore = useAuthStore()
 
 const borrador = ref(props.item ? JSON.parse(JSON.stringify(props.item)) : null)
+if (borrador.value && !borrador.value.textosEditados) borrador.value.textosEditados = {}
+
+const editandoLocal = ref(null) // { block, rect }
+
+function textoActualLocal(block) {
+  if (block.textoEditado != null) return block.textoEditado
+  if (block.editMeta?.tipo === 'bloque_local') {
+    return formatearTextoBloque(block.parrafos ?? [], block.bullets ?? [])
+  }
+  return block.texto ?? ''
+}
+
+function textoOriginalLocal(block) {
+  return formatearTextoBloque(block.parrafos ?? [], block.bullets ?? [])
+}
+
+function abrirEditorLocal(block, rect) {
+  editandoLocal.value = { block, rect }
+}
+
+function cerrarEditorLocal() {
+  editandoLocal.value = null
+}
+
+function onGuardarLocal(textoNuevo) {
+  if (!editandoLocal.value || !borrador.value) return
+  const bloqueId = editandoLocal.value.block.editMeta?.bloqueId
+  if (!bloqueId) return
+  if (!borrador.value.textosEditados) borrador.value.textosEditados = {}
+  borrador.value.textosEditados[bloqueId] = textoNuevo
+  cerrarEditorLocal()
+}
+
+function onRestaurarLocal() {
+  if (!editandoLocal.value || !borrador.value) return
+  const bloqueId = editandoLocal.value.block.editMeta?.bloqueId
+  if (!bloqueId) return
+  if (borrador.value.textosEditados) delete borrador.value.textosEditados[bloqueId]
+  cerrarEditorLocal()
+}
+
 const precio = ref(props.precio)
 const esOpcional = computed(() => ['alternativa', 'opcional'].includes(borrador.value?.relacion?.tipo))
 const aporte = computed(() => (!esOpcional.value && precio.value != null && borrador.value ? precio.value * (borrador.value.cantidad || 1) : 0))
@@ -224,6 +268,16 @@ function setGolpes(g) {
   if (!cabs.includes(borrador.value.bomba.cabezal)) borrador.value.bomba.cabezal = cabs[0]
 }
 
+const obligatoriasPendientes = computed(() => {
+  if (!borrador.value) return []
+  return ejesPlantilla.value
+    .map((ejeId) => ({ ejeId, posicion: posicionDe(ejeId) }))
+    .filter(({ ejeId, posicion }) => posicion?.obligatorio && !exclusion(posicion) && !borrador.value.opciones[ejeId])
+    .map(({ posicion }) => posicion.etiqueta)
+})
+
+const hayObligatoriasSinSeleccion = computed(() => obligatoriasPendientes.value.length > 0)
+
 function guardar() {
   if (!borrador.value) return
   emit('guardar', JSON.parse(JSON.stringify(borrador.value)), precio.value)
@@ -234,7 +288,7 @@ let focoPrevio = null
 const FOCABLES = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
 
 function onKey(e) {
-  if (e.key === 'Escape') { emit('cerrar'); return }
+  if (e.key === 'Escape') { if (editandoLocal.value) return; emit('cerrar'); return }
   if (e.key !== 'Tab' || !rootEl.value) return
   const focables = [...rootEl.value.querySelectorAll(FOCABLES)].filter((el) => el.offsetParent !== null)
   if (!focables.length) return
@@ -260,6 +314,56 @@ onBeforeUnmount(() => {
 })
 
 watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.value.cantidad = 1 })
+
+// ── Imagen adjunta ────────────────────────────────────────────────────────────
+const TIPOS_IMAGEN = ['image/jpeg', 'image/png', 'image/gif', 'image/webp']
+
+const dragging = ref(false)
+const subiendoImagen = ref(false)
+const errorImagen = ref('')
+
+async function subirImagen(archivo) {
+  if (!archivo) return
+  if (!TIPOS_IMAGEN.includes(archivo.type)) {
+    errorImagen.value = 'El archivo debe ser una imagen (JPG, PNG o WebP).'
+    return
+  }
+  if (archivo.size > 5 * 1024 * 1024) {
+    errorImagen.value = 'La imagen no puede superar 5 MB.'
+    return
+  }
+  errorImagen.value = ''
+  subiendoImagen.value = true
+  try {
+    const { clave, previewUrl } = await apiSubirImagenItem(archivo)
+    borrador.value.imagenClave = clave
+    borrador.value.imagenUrl = previewUrl
+  } catch {
+    errorImagen.value = 'No se pudo subir la imagen. Intentá de nuevo.'
+  } finally {
+    subiendoImagen.value = false
+  }
+}
+
+function onDrop(e) {
+  dragging.value = false
+  const archivo = e.dataTransfer?.files?.[0]
+  if (archivo) subirImagen(archivo)
+}
+
+function onArchivo(e) {
+  const archivo = e.target?.files?.[0]
+  if (archivo) subirImagen(archivo)
+  e.target.value = ''
+}
+
+function quitarImagen() {
+  if (borrador.value) {
+    borrador.value.imagenClave = null
+    borrador.value.imagenUrl = null
+  }
+  errorImagen.value = ''
+}
 </script>
 
 <template>
@@ -277,8 +381,12 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
           <span class="drawer-total-v">{{ fmtMoneda(totalConEste, moneda) }}</span>
           <span v-if="borrador" class="drawer-total-f">{{ esOpcional ? 'este ítem no suma' : precio == null ? 'este ítem sin precio' : `incluye este ítem ${fmtMoneda(aporte, moneda)}` }}</span>
         </div>
+        <div v-if="hayObligatoriasSinSeleccion" class="obligatorias-aviso">
+          <svg viewBox="0 0 16 16" fill="none" class="obligatorias-icono"><circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5"/><path d="M8 5v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.5" r=".75" fill="currentColor"/></svg>
+          <span>Falta elegir: <b>{{ obligatoriasPendientes.join(', ') }}</b></span>
+        </div>
         <button class="btn-ghost" @click="emit('cerrar')">Cancelar</button>
-        <button class="btn-primary" :disabled="!borrador" @click="guardar">{{ esEdicion ? 'Guardar cambios' : 'Agregar a la cotización' }}</button>
+        <button class="btn-primary" :disabled="!borrador || hayObligatoriasSinSeleccion" @click="guardar">{{ esEdicion ? 'Guardar cambios' : 'Agregar a la cotización' }}</button>
       </div>
     </header>
 
@@ -349,6 +457,7 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
             <legend>
               {{ getNombreEje(ejeId) }}
               <span v-if="posicionDe(ejeId)?.seleccion === 'multiple'" class="legend-hint">podés elegir varios</span>
+              <span v-if="posicionDe(ejeId)?.obligatorio && !exclusion(posicionDe(ejeId)) && !borrador?.opciones[ejeId]" class="legend-obligatorio" title="Obligatorio">*</span>
             </legend>
             <template v-if="esArbolNuevo(ejeId)">
               <p v-if="exclusion(posicionDe(ejeId))" class="no-aplica">No aplica · {{ exclusion(posicionDe(ejeId)).nota }}</p>
@@ -403,6 +512,44 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
             </div>
           </fieldset>
 
+          <!-- Imagen adjunta -->
+          <fieldset class="grupo grupo--imagen">
+            <legend>Imagen adjunta <span class="legend-hint">opcional · sale al final del ítem en el PDF</span></legend>
+            <div
+              class="imagen-drop"
+              :class="{ 'imagen-drop--over': dragging, 'imagen-drop--cargando': subiendoImagen }"
+              @dragover.prevent="dragging = true"
+              @dragleave.prevent="dragging = false"
+              @drop.prevent="onDrop"
+            >
+              <template v-if="borrador.imagenUrl">
+                <img :src="borrador.imagenUrl" class="imagen-preview" alt="Vista previa" />
+                <div class="imagen-acciones">
+                  <button type="button" class="btn-ghost imagen-btn-quitar" @click="quitarImagen">Quitar imagen</button>
+                </div>
+              </template>
+              <template v-else>
+                <div class="imagen-zona">
+                  <svg class="imagen-icono" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                    <rect x="6" y="10" width="36" height="28" rx="3" stroke="currentColor" stroke-width="1.6"/>
+                    <circle cx="17" cy="20" r="3" stroke="currentColor" stroke-width="1.5"/>
+                    <path d="M6 32l9-9 7 7 5-5 9 9" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+                  </svg>
+                  <span v-if="subiendoImagen" class="imagen-estado">Subiendo…</span>
+                  <span v-else class="imagen-estado">
+                    Arrastrá una imagen o
+                    <label class="imagen-link">
+                      <input type="file" accept="image/*" class="imagen-input" @change="onArchivo" />
+                      seleccioná un archivo
+                    </label>
+                  </span>
+                  <span class="imagen-hint">JPG, PNG o WebP · máx. 5 MB</span>
+                  <span v-if="errorImagen" class="imagen-error">{{ errorImagen }}</span>
+                </div>
+              </template>
+            </div>
+          </fieldset>
+
           <!-- Posición y cantidad -->
           <fieldset class="grupo">
             <legend>Posición en la oferta</legend>
@@ -442,7 +589,10 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
           <div class="hojas-inner" :style="{ height: altoHojas, width: zoomManual !== null ? `${794 * escala}px` : '100%' }">
             <div class="hojas-escala" :style="{ transform: `scale(${escala})` }">
               <div v-for="(pagina, idx) in paginas" :key="idx" class="hoja">
-                <div class="hoja-body"><FlowBlock v-for="(b, i) in pagina" :key="i" :block="b" /></div>
+                <div class="hoja-body">
+                  <FlowBlock v-for="(b, i) in pagina" :key="i" :block="b" :editable="true" @editar="abrirEditorLocal" />
+                  <img v-if="idx === paginas.length - 1 && borrador?.imagenUrl" :src="borrador.imagenUrl" class="hoja-adjunto-img" alt="" />
+                </div>
                 <div class="hoja-pie">Hoja {{ idx + 1 }} de {{ paginas.length }}</div>
               </div>
             </div>
@@ -454,6 +604,18 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
       </section>
     </div>
   </div>
+
+  <EditorBloque
+    v-if="editandoLocal"
+    :texto="textoActualLocal(editandoLocal.block)"
+    :textoOriginal="textoOriginalLocal(editandoLocal.block)"
+    :esEditado="!!editandoLocal.block.esEditado"
+    :saving="false"
+    :rect="editandoLocal.rect"
+    @guardar="onGuardarLocal"
+    @restaurar="onRestaurarLocal"
+    @descartar="cerrarEditorLocal"
+  />
 </template>
 
 <style scoped>
@@ -467,7 +629,9 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
 .drawer-title h2 { font-size: var(--font-size-xl); font-weight: 700; letter-spacing: -0.02em; margin: 2px 0; }
 .drawer-sub { font-size: var(--font-size-sm); color: var(--color-text-secondary); display: flex; align-items: center; gap: 6px; }
 .punto { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-.drawer-actions { display: flex; gap: var(--space-3); flex-shrink: 0; align-items: center; }
+.drawer-actions { display: flex; gap: var(--space-3); flex-shrink: 0; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.obligatorias-aviso { display: flex; align-items: center; gap: 6px; font-size: var(--font-size-xs); color: var(--color-error, #d93025); background: color-mix(in srgb, var(--color-error, #d93025) 8%, transparent); border: 1px solid color-mix(in srgb, var(--color-error, #d93025) 25%, transparent); border-radius: var(--radius-md); padding: 6px 10px; flex: 1 1 100%; }
+.obligatorias-icono { width: 14px; height: 14px; flex-shrink: 0; color: var(--color-error, #d93025); }
 .drawer-total { display: flex; flex-direction: column; align-items: flex-end; padding-right: var(--space-4); margin-right: var(--space-1); border-right: 1px solid var(--color-neutral-200); }
 .drawer-total-l { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-disabled); }
 .drawer-total-v { font-family: var(--font-mono); font-size: var(--font-size-xl); font-weight: 600; color: var(--color-text-primary); font-variant-numeric: tabular-nums; line-height: 1.2; }
@@ -594,6 +758,7 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
 .chip:disabled { opacity: 0.4; cursor: not-allowed; }
 .chip:disabled:active { transform: none; }
 .legend-hint { margin-left: 8px; font-size: var(--font-size-xs); font-weight: 400; color: var(--color-text-secondary); }
+.legend-obligatorio { margin-left: 4px; font-size: 14px; font-weight: 700; color: var(--color-error, #d93025); line-height: 1; }
 .grupo--no-aplica legend { color: var(--color-text-secondary); }
 .avisos { display: flex; flex-direction: column; gap: 6px; list-style: none; padding: 0; margin: 0; }
 .avisos:empty { display: none; }
@@ -607,4 +772,32 @@ watch(() => borrador.value?.cantidad, (v) => { if (v != null && v < 1) borrador.
   .aviso-enter-from { transform: none; }
 }
 .no-aplica { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+
+/* ── Imagen adjunta ────────────────────────────────────────────────────────── */
+.grupo--imagen { border-style: dashed; }
+.imagen-drop {
+  border: 1.5px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  transition: border-color 120ms ease, background 120ms ease;
+  min-height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.imagen-drop--over { border-color: var(--color-primary); background: color-mix(in srgb, var(--color-primary) 6%, transparent); }
+.imagen-drop--cargando { opacity: 0.6; pointer-events: none; }
+.imagen-zona { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; text-align: center; }
+.imagen-icono { width: 32px; height: 32px; color: var(--color-text-secondary); margin-bottom: 2px; }
+.imagen-estado { font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+.imagen-link { color: var(--color-primary); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.imagen-input { position: absolute; opacity: 0; width: 0; height: 0; pointer-events: none; }
+.imagen-hint { font-size: var(--font-size-xs); color: var(--color-text-tertiary); }
+.imagen-error { font-size: var(--font-size-xs); color: var(--color-danger); }
+.imagen-preview { max-width: 100%; max-height: 180px; object-fit: contain; display: block; }
+.imagen-acciones { display: flex; justify-content: flex-end; padding: 6px 8px; width: 100%; }
+.imagen-btn-quitar { font-size: var(--font-size-xs); padding: 2px 8px; }
+
+/* ── Imagen inline en la última hoja del preview ─────────────────────────── */
+.hoja-adjunto-img { max-width: 100%; max-height: 240px; object-fit: contain; display: block; margin: 20px auto 0; }
 </style>

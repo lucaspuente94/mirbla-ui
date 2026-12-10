@@ -30,6 +30,7 @@ const puedeCotizar = computed(() => authStore.esComercial || authStore.esAdmin)
 const FILTROS: Array<{ valor: EstadoCotizacion | ''; nombre: string }> = [
   { valor: '', nombre: 'Todas' },
   ...(Object.keys(ESTADOS) as EstadoCotizacion[])
+    .filter((e) => e !== 'en_revision')
     .sort((a, b) => ESTADOS[a].paso - ESTADOS[b].paso)
     .map((valor) => ({ valor, nombre: ESTADO_LABELS[valor] })),
 ]
@@ -66,7 +67,7 @@ function buscar() {
 watch(filtroEstado, () => irAPagina(0))
 
 /** Comercial entra directo a poner precio cuando la cotización ya le llegó. */
-const abreComercial = (c: CotizacionResumen) => puedeCotizar.value && tieneOfertaComercial(c.estado)
+const abreComercial = (c: CotizacionResumen) => puedeCotizar.value && tieneOfertaComercial(c.estado) && c.estado !== 'en_revision'
 const esperaAlUsuario = (c: CotizacionResumen) => {
   const sector = ESTADOS[c.estado].sector
   return (sector === 'comercial' && authStore.esComercial) || (sector === 'tecnico' && authStore.esTecnico && (c.esEditable || sinTomar(c)))

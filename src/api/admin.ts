@@ -3,6 +3,7 @@ import type {
   UsuarioAdmin,
   UsuarioCreado,
   Cliente,
+  ClienteFinal,
   Parametria,
   AuditoriaEntry,
   Paginated,
@@ -51,16 +52,32 @@ export function apiListarClientes() {
   return http.get<Cliente[]>('/admin/clientes')
 }
 
-export function apiCrearCliente(payload: { nombre: string }) {
+export function apiCrearCliente(payload: { razonSocial: string; cuit?: string; email?: string; telefono?: string; ciudad?: string; direccion?: string }) {
   return http.post<Cliente>('/admin/clientes', payload)
 }
 
-export function apiActualizarCliente(id: number, payload: Partial<Cliente>) {
+export function apiActualizarCliente(id: number, payload: { razonSocial: string; cuit?: string; email?: string; telefono?: string; ciudad?: string; direccion?: string }) {
   return http.put<Cliente>(`/admin/clientes/${id}`, payload)
 }
 
 export function apiEliminarCliente(id: number) {
   return http.delete(`/admin/clientes/${id}`)
+}
+
+export function apiListarClientesFinales() {
+  return http.get<ClienteFinal[]>('/admin/clientes-finales')
+}
+
+export function apiCrearClienteFinal(payload: { razonSocial: string }) {
+  return http.post<ClienteFinal>('/admin/clientes-finales', payload)
+}
+
+export function apiActualizarClienteFinal(id: number, payload: { razonSocial: string }) {
+  return http.put<ClienteFinal>(`/admin/clientes-finales/${id}`, payload)
+}
+
+export function apiEliminarClienteFinal(id: number) {
+  return http.delete(`/admin/clientes-finales/${id}`)
 }
 
 // ── Parámetros ─────────────────────────────────────────────
@@ -230,6 +247,29 @@ export function apiEliminarValorEje(ejeId: string, valorId: string) {
   return http.delete(`/admin/catalogo/ejes/${ejeId}/valores/${valorId}`)
 }
 
+export function apiPatchOpcionSistema(id: string, payload: { etiqueta: string; textoPdf: string | null; valorNumerico: number | null }) {
+  return http.put(`/admin/nomenclador/codigos/${id}`, {
+    descripcionCorta: payload.etiqueta,
+    descripcionComercial: payload.textoPdf,
+    valorNumerico: payload.valorNumerico,
+    activo: true,
+  })
+}
+
+export function apiCrearOpcionSistema(payload: { id: string; padreId: string; posicion: number; nivel: number; codigo: string; etiqueta: string; textoPdf: string | null; valorNumerico: number | null; orden: number; activo: boolean }) {
+  return http.post(`/admin/nomenclador/posiciones/${payload.padreId}/codigos`, {
+    codigo: payload.codigo,
+    descripcionCorta: payload.etiqueta,
+    descripcionComercial: payload.textoPdf,
+    valorNumerico: payload.valorNumerico,
+    activo: payload.activo,
+  })
+}
+
+export function apiEliminarOpcionSistema(id: string) {
+  return http.put(`/admin/nomenclador/codigos/${id}`, { activo: false })
+}
+
 // ── Nomenclador ────────────────────────────────────────────
 export interface CodigoPayload {
   codigo?: string
@@ -248,7 +288,7 @@ export function apiGetNomenclador() {
   return http.get<NomencladorAdmin>(NOM)
 }
 
-export function apiActualizarPosicion(id: string, payload: { etiqueta: string; seleccion: string; activo: boolean }) {
+export function apiActualizarPosicion(id: string, payload: { etiqueta: string; seleccion: string; activo: boolean; obligatorio?: boolean }) {
   return http.put(`${NOM}/posiciones/${id}`, payload)
 }
 

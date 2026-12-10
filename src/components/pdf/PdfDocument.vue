@@ -1,13 +1,19 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import FlowBlock from './FlowBlock.vue'
+import EditorBloque from './EditorBloque.vue'
 import { usePaginacion } from '@/composables/usePaginacion.js'
 import { construirFlujoTecnico, construirFlujoComercial } from '@/domain/flujo.js'
+import { formatearTextoBloque } from '@/domain/documento.js'
+import { apiEditarBloque, apiEditarTextosCotizacion } from '@/api/cotizaciones.ts'
 import { EMPRESA } from '@/data/textos.js'
 
 const props = defineProps({
   cotizacion: { type: Object, required: true },
+  editable: { type: Boolean, default: false },
 })
+
+const emit = defineEmits(['bloqueEditado'])
 
 const ALTO_UTIL = 955
 
@@ -23,6 +29,84 @@ const paginasContenido = computed(() => [
 ])
 
 const totalPaginas = computed(() => paginasContenido.value.length + 1)
+
+const editando = ref(null) // { block, rect }
+const saving = ref(false)
+
+function textoActual(block) {
+  if (block.textoEditado != null) return block.textoEditado
+  if (block.editMeta?.tipo === 'bloque') {
+    return formatearTextoBloque(
+      block.parrafosOriginales ?? block.parrafos ?? [],
+      block.bulletsOriginales ?? block.bullets ?? [],
+    )
+  }
+  return block.texto ?? ''
+}
+
+function textoOriginal(block) {
+  if (block.editMeta?.tipo === 'bloque') {
+    return formatearTextoBloque(
+      block.parrafosOriginales ?? block.parrafos ?? [],
+      block.bulletsOriginales ?? block.bullets ?? [],
+    )
+  }
+  return block.texto ?? ''
+}
+
+function abrirEditor(block, rect) {
+  editando.value = { block, rect }
+}
+
+function cerrarEditor() {
+  editando.value = null
+}
+
+async function onGuardar(textoNuevo) {
+  if (!editando.value) return
+  const { block } = editando.value
+  const meta = block.editMeta
+  if (!meta) return
+  saving.value = true
+  try {
+    if (meta.tipo === 'bloque') {
+      await apiEditarBloque(props.cotizacion.cotId, meta.bloqueResueltoId, textoNuevo)
+    } else if (meta.tipo === 'intro') {
+      await apiEditarTextosCotizacion(meta.cotId, { introEditada: textoNuevo })
+    } else if (meta.tipo === 'textoPuente') {
+      await apiEditarTextosCotizacion(meta.cotId, { textoPuenteEditado: textoNuevo })
+    }
+    cerrarEditor()
+    emit('bloqueEditado')
+  } catch (e) {
+    console.error('Error al guardar texto:', e)
+  } finally {
+    saving.value = false
+  }
+}
+
+async function onRestaurar() {
+  if (!editando.value) return
+  const { block } = editando.value
+  const meta = block.editMeta
+  if (!meta) return
+  saving.value = true
+  try {
+    if (meta.tipo === 'bloque') {
+      await apiEditarBloque(props.cotizacion.cotId, meta.bloqueResueltoId, null)
+    } else if (meta.tipo === 'intro') {
+      await apiEditarTextosCotizacion(meta.cotId, { introEditada: null })
+    } else if (meta.tipo === 'textoPuente') {
+      await apiEditarTextosCotizacion(meta.cotId, { textoPuenteEditado: null })
+    }
+    cerrarEditor()
+    emit('bloqueEditado')
+  } catch (e) {
+    console.error('Error al restaurar texto:', e)
+  } finally {
+    saving.value = false
+  }
+}
 
 defineExpose({ totalPaginas })
 </script>
@@ -106,7 +190,13 @@ defineExpose({ totalPaginas })
       <div class="c-hr"></div>
 
       <div class="page-body">
-        <FlowBlock v-for="(block, i) in pagina.bloques" :key="i" :block="block" />
+        <FlowBlock
+          v-for="(block, i) in pagina.bloques"
+          :key="i"
+          :block="block"
+          :editable="editable"
+          @editar="abrirEditor"
+        />
       </div>
 
       <div class="c-footer">
@@ -130,6 +220,18 @@ defineExpose({ totalPaginas })
       <FlowBlock v-for="(block, i) in flujoComercial" :key="i" :block="block" />
     </div>
   </div>
+
+  <EditorBloque
+    v-if="editando"
+    :texto="textoActual(editando.block)"
+    :textoOriginal="textoOriginal(editando.block)"
+    :esEditado="!!editando.block.esEditado"
+    :saving="saving"
+    :rect="editando.rect"
+    @guardar="onGuardar"
+    @restaurar="onRestaurar"
+    @descartar="cerrarEditor"
+  />
 </template>
 
 <style scoped>

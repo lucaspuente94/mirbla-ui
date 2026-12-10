@@ -30,6 +30,9 @@ const tipo = computed(() => {
 })
 const relacion = computed(() => props.item.relacion?.tipo ?? 'principal')
 const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.incluido).length)
+const textosEditados = computed(() => props.item.textosEditados ?? {})
+const cantTextosEditados = computed(() => Object.keys(textosEditados.value).length)
+function bloqueEsEditado(bloqueId) { return !!textosEditados.value[bloqueId] }
 </script>
 
 <template>
@@ -53,6 +56,7 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
         <div class="badges">
           <span v-for="(b, i) in badges" :key="i" class="badge" :class="`badge--${b.tipo}`">{{ b.texto }}</span>
           <span class="badge badge--bloques">{{ bloquesIncluidos }} secciones</span>
+          <span v-if="cantTextosEditados > 0" class="badge badge--editado" :title="`${cantTextosEditados} ${cantTextosEditados === 1 ? 'sección con texto editado' : 'secciones con texto editado'}`">✎ {{ cantTextosEditados }} editado{{ cantTextosEditados > 1 ? 's' : '' }}</span>
         </div>
         <TransitionGroup name="aviso" tag="ul" class="avisos">
           <li v-if="item.errorGuardado" key="error" class="aviso aviso--error" role="alert">
@@ -89,6 +93,7 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
           <span class="bloque-nombre">{{ b.titulo.replace(/, compuesta por:|:$/, '') }}</span>
           <span v-if="b.flags.includes('confirmar')" class="flag">a confirmar</span>
           <span v-if="b.detalle" class="flag flag--detalle">detalle</span>
+          <span v-if="bloqueEsEditado(b.id)" class="flag flag--editado">texto editado</span>
           <span class="bloque-count">{{ b.bullets.length ? `${b.bullets.length} ítems` : `${b.parrafos.length} párr.` }}</span>
         </li>
         <li v-if="resuelto.equipos.length" class="bloque bloque--info">
@@ -144,6 +149,7 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
 .badge--cantidad { background: var(--color-warning-light); color: var(--color-warning); }
 .badge--equipos { background: var(--color-success-light); color: var(--color-success); }
 .badge--bloques { background: transparent; border: 1px dashed var(--color-neutral-300); }
+.badge--editado { background: #FFF3CD; color: #92650A; border: 1px solid #F5C842; font-weight: 700; }
 
 .avisos { display: flex; flex-direction: column; gap: 4px; list-style: none; padding: 0; margin: 0; }
 .aviso { display: flex; align-items: center; gap: 8px; font-size: var(--font-size-xs); color: var(--color-warning); background: var(--color-warning-light); padding: 4px 8px; border-radius: var(--radius-md); line-height: 1.35; }
@@ -181,6 +187,7 @@ const bloquesIncluidos = computed(() => props.resuelto.bloques.filter((b) => b.i
 .bloque-count { color: var(--color-text-disabled); font-variant-numeric: tabular-nums; }
 .flag { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; color: var(--color-warning); background: var(--color-warning-light); padding: 1px 6px; border-radius: var(--radius-full); }
 .flag--detalle { color: var(--color-primary); background: var(--color-primary-light); }
+.flag--editado { color: #92650A; background: #FFF3CD; border: 1px solid #F5C842; }
 
 .switch { position: relative; display: inline-flex; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }

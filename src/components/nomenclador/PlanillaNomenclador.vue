@@ -66,11 +66,11 @@ function abrir(v: Vista, id?: string) {
   codigoId.value = null
 }
 
-function editarPosicion(cambio: Partial<Pick<PosicionNomenclador, 'etiqueta' | 'seleccion' | 'activo'>>) {
+function editarPosicion(cambio: Partial<Pick<PosicionNomenclador, 'etiqueta' | 'seleccion' | 'activo' | 'obligatorio'>>) {
   const actual = posicion.value!
-  const nueva = { etiqueta: actual.etiqueta, seleccion: actual.seleccion, activo: actual.activo, ...cambio }
+  const nueva = { etiqueta: actual.etiqueta, seleccion: actual.seleccion, activo: actual.activo, obligatorio: actual.obligatorio, ...cambio }
   nueva.etiqueta = nueva.etiqueta.trim()
-  const igual = nueva.etiqueta === actual.etiqueta && nueva.seleccion === actual.seleccion && nueva.activo === actual.activo
+  const igual = nueva.etiqueta === actual.etiqueta && nueva.seleccion === actual.seleccion && nueva.activo === actual.activo && nueva.obligatorio === actual.obligatorio
   if (!nueva.etiqueta || igual) return
   guardar(() => apiActualizarPosicion(actual.id, nueva))
 }
@@ -231,11 +231,16 @@ async function crearLista(c: CodigoNomenclador) {
                 <button :class="{ activo: posicion.seleccion === 'unica' }" :aria-pressed="posicion.seleccion === 'unica'" @click="editarPosicion({ seleccion: 'unica' })">Se elige uno</button>
                 <button :class="{ activo: posicion.seleccion === 'multiple' }" :aria-pressed="posicion.seleccion === 'multiple'" @click="editarPosicion({ seleccion: 'multiple' })">Se eligen varios</button>
               </div>
+              <label class="switch switch--obligatorio" :title="posicion.obligatorio ? 'Obligatoria: debe completarse para guardar el ítem' : 'Opcional: puede quedar sin seleccionar'">
+                <input type="checkbox" :checked="posicion.obligatorio" @change="editarPosicion({ obligatorio: !posicion.obligatorio })" />
+                <span class="track"><span class="thumb"></span></span>
+                <span class="switch-label">Obligatoria</span>
+              </label>
               <label class="switch" :title="posicion.activo ? 'Activa: se ofrece al cotizar' : 'Inactiva: no aparece al cotizar'">
                 <input type="checkbox" :checked="posicion.activo" @change="editarPosicion({ activo: !posicion.activo })" />
                 <span class="track"><span class="thumb"></span></span>
               </label>
-              <button class="borrar" :class="{ armado: borradoArmado }" @click="eliminarPosicion">
+              <button class="borrar" :class="{ armado: borradoArmado }" :title="borradoArmado ? 'Hacé clic de nuevo para confirmar' : 'Elimina esta posición y todos sus códigos del nomenclador. No se puede deshacer.'" @click="eliminarPosicion">
                 {{ borradoArmado ? `¿Eliminar con sus ${posicion.codigos.length} códigos?` : 'Eliminar posición' }}
               </button>
             </header>
@@ -357,6 +362,8 @@ async function crearLista(c: CodigoNomenclador) {
 }
 .segmento button:active { transform: scale(0.97); }
 .segmento button.activo { background: var(--color-surface); color: var(--color-text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
+.switch--obligatorio { display: flex; align-items: center; gap: 6px; }
+.switch-label { font-size: var(--font-size-xs); color: var(--color-text-secondary); white-space: nowrap; user-select: none; }
 .borrar {
   padding: 5px 10px; border-radius: var(--radius-md); font-size: var(--font-size-xs); color: var(--color-text-secondary); white-space: nowrap;
   transition: background 200ms ease, color 200ms ease, transform 120ms var(--ease-enter);

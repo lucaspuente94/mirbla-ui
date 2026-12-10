@@ -26,6 +26,7 @@ interface Plantilla {
   ejes: string[]; bloques: string[]
   parrafos: string[]
   usaNomenclador: boolean
+  mandatorio: boolean
 }
 interface Familia { id: string; nombre: string; svgKey?: string; modelos: Modelo[]; parrafoEstandar: string[]; caracteristicasFijas: string[]; motorEstandar: string }
 interface FilaDesempeno { id: number; golpesPorMinuto: number; cabezalCodigo: string; caudalMinLh: number; caudalMaxLh: number; presionMaxBar: number }
@@ -79,6 +80,7 @@ const plantillas = computed<Plantilla[]>(() =>
     ejes: p.ejes ?? [], bloques: p.bloques ?? [],
     parrafos: Array.isArray(p.camposAdicionales?.parrafos) ? p.camposAdicionales.parrafos : [],
     usaNomenclador: !!p.usaNomenclador,
+    mandatorio: !!p.mandatorio,
   }))
 )
 
@@ -395,6 +397,14 @@ async function guardarPlantilla() {
 }
 async function crearPlantilla() {
   await guardar(() => apiCrearPlantilla({ id: editForm.value.id, tipoItemId: Number(nuevaPlantillaTipoId.value), nombre: editForm.value.nombre, descripcion: editForm.value.descripcion || undefined }))
+}
+async function toggleMandatorio() {
+  const p = activaPlantilla.value; if (!p) return
+  const prevId = p.id
+  await guardar(
+    () => apiActualizarPlantilla(p.id, { id: p.id, tipoItemId: Number(p.tipoId), nombre: p.nombre, descripcion: p.descripcion || undefined, mandatorio: !p.mandatorio }),
+    () => selPlantilla(prevId)
+  )
 }
 
 // Familia
@@ -917,7 +927,10 @@ function confirmarEliminar() {
               <li v-for="p in plantillasDeTipo(tipo.id)" :key="p.id" v-show="visible(`pl:${p.id}`)">
                 <button class="nodo-hoja" :class="{ activo: sel?.kind === 'plantilla' && sel.plantillaId === p.id }" @click="selPlantilla(p.id)">
                   <span class="nodo-texto">
-                    <span class="nodo-nombre">{{ p.nombre }}</span>
+                    <span class="nodo-nombre">
+                      {{ p.nombre }}
+                      <span v-if="p.mandatorio" class="nodo-mandatorio-badge" title="Obligatorio">Oblig.</span>
+                    </span>
                     <span v-if="p.descripcion" class="nodo-desc">{{ p.descripcion }}</span>
                   </span>
                 </button>
@@ -1064,6 +1077,24 @@ function confirmarEliminar() {
             <span v-if="guardadoOk" class="ok-msg">✓ Guardado</span>
             <span v-if="errGuardado" class="err-msg">{{ errGuardado }}</span>
           </div>
+        </div>
+
+        <!-- Obligatorio toggle -->
+        <div class="detail-card mandatorio-card" :class="{ 'mandatorio-card--on': activaPlantilla.mandatorio }">
+          <div class="mandatorio-row">
+            <div class="mandatorio-info">
+              <span class="mandatorio-label">
+                <span v-if="activaPlantilla.mandatorio" class="mandatorio-dot"></span>
+                Obligatorio en toda cotización
+              </span>
+              <span class="mandatorio-desc">Si está activo, el sistema avisa al cotizador cuando este producto no fue incluido.</span>
+            </div>
+            <label class="switch" :title="activaPlantilla.mandatorio ? 'Desactivar obligatorio' : 'Activar obligatorio'">
+              <input type="checkbox" :checked="activaPlantilla.mandatorio" :disabled="saving" @change="toggleMandatorio" />
+              <span class="track"><span class="thumb"></span></span>
+            </label>
+          </div>
+          <span v-if="guardadoOk && modoEdicion === null" class="ok-msg" style="font-size:11px">✓ Guardado</span>
         </div>
 
         <!-- Textos generales de la plantilla -->
@@ -1834,4 +1865,22 @@ function confirmarEliminar() {
 .confirm-btns { display: flex; gap: 10px; justify-content: flex-end; }
 .btn--danger-solid { background: #DC2626; color: #fff; border: none; padding: 8px 20px; border-radius: 8px; font-size: var(--font-size-sm); font-weight: 600; cursor: pointer; }
 .btn--danger-solid:hover { background: #B91C1C; }
+
+/* ── Obligatorio ─────────────────────────────────────────────────────────── */
+.nodo-mandatorio-badge {
+  display: inline-block; margin-left: 5px;
+  font-size: 9px; font-weight: 700; letter-spacing: 0.03em;
+  background: #FEF3C7; color: #92400E;
+  border: 1px solid #FCD34D; border-radius: var(--radius-full);
+  padding: 0 5px; vertical-align: middle; line-height: 16px;
+}
+.nodo-hoja.activo .nodo-mandatorio-badge { background: rgba(255,255,255,0.2); color: rgba(255,255,255,0.9); border-color: rgba(255,255,255,0.3); }
+
+.mandatorio-card { transition: border-color 200ms, background 200ms; }
+.mandatorio-card--on { border-color: #FCD34D; background: #FFFBEB; }
+.mandatorio-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.mandatorio-info { display: flex; flex-direction: column; gap: 2px; }
+.mandatorio-label { font-size: var(--font-size-sm); font-weight: 600; color: var(--color-text-primary); display: flex; align-items: center; gap: 6px; }
+.mandatorio-dot { width: 7px; height: 7px; border-radius: 50%; background: #D97706; flex-shrink: 0; }
+.mandatorio-desc { font-size: var(--font-size-xs); color: var(--color-text-secondary); max-width: 380px; }
 </style>

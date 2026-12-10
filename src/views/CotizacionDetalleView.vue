@@ -98,7 +98,7 @@ const tomar = () =>
             <EstadoSector :estado="estado" />
           </div>
           <div class="header-actions">
-            <button v-if="puedeCotizar && tieneOfertaComercial(estado)" class="btn btn--primary" @click="router.push(`/comercial/${id}`)">
+            <button v-if="puedeCotizar && tieneOfertaComercial(estado) && estado !== 'en_revision'" class="btn btn--primary" @click="router.push(`/comercial/${id}`)">
               Cotización comercial
             </button>
             <button v-if="puedeArmar && sinTomar" class="btn btn--primary" :disabled="enCurso === 'toma'" @click="tomar">
@@ -109,7 +109,7 @@ const tomar = () =>
             </button>
             <button
               v-if="guardada.esEditable"
-              class="btn btn--accent" :disabled="enCurso === 'envio' || !guardada.items.length"
+              class="btn btn--primary" :disabled="enCurso === 'envio' || !guardada.items.length"
               :title="guardada.items.length ? '' : 'Agregá al menos un ítem antes de enviarla'" @click="enviar"
             >{{ enCurso === 'envio' ? 'Enviando…' : estado === 'en_revision' ? 'Reenviar a Comercial' : 'Enviar a Comercial' }}</button>
           </div>

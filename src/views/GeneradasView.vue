@@ -18,7 +18,6 @@ const generadas = COTIZACIONES.filter((c) => c.estado !== 'Borrador')
     return {
       ...c,
       orden: `${aaaa}${mm}${dd}${c.hora.replace(':', '')}`,
-      clienteFinal: f?.clienteFinal && f.clienteFinal !== c.cliente ? f.clienteFinal : '',
       items: f?.items?.length ?? 0,
       comercial: Boolean(f?.comercial?.incluir),
     }
@@ -26,7 +25,7 @@ const generadas = COTIZACIONES.filter((c) => c.estado !== 'Borrador')
   .sort((a, b) => b.orden.localeCompare(a.orden))
 
 const usuarios = [...new Set(generadas.map((c) => c.generadoPor))].sort()
-const clientes = [...new Set(generadas.flatMap((c) => [c.cliente, c.clienteFinal].filter(Boolean)))].sort()
+const clientes = [...new Set(generadas.map((c) => c.cliente).filter(Boolean))].sort()
 
 const quien = shallowRef('mias')
 const usuarioFiltro = shallowRef('')
@@ -43,8 +42,8 @@ const filtradas = computed(() => {
   return generadas.filter((c) => {
     if (quien.value === 'mias' && c.generadoPor !== usuario.value.nombre) return false
     if (quien.value === 'usuario' && usuarioFiltro.value && c.generadoPor !== usuarioFiltro.value) return false
-    if (clienteFiltro.value && c.cliente !== clienteFiltro.value && c.clienteFinal !== clienteFiltro.value) return false
-    if (q && ![c.ref, c.cliente, c.clienteFinal, c.proyecto, c.contacto].some((v) => v.toLowerCase().includes(q))) return false
+    if (clienteFiltro.value && c.cliente !== clienteFiltro.value) return false
+    if (q && ![c.ref, c.cliente, c.proyecto, c.contacto].some((v) => v?.toLowerCase().includes(q))) return false
     return true
   })
 })
@@ -137,7 +136,7 @@ function abrir(c) {
               <span class="alcance">{{ c.items }} {{ c.items === 1 ? 'ítem' : 'ítems' }}<template v-if="c.comercial"> · comercial</template></span>
             </div>
             <div class="f-cliente">
-              <span class="cliente">{{ c.cliente }}<span v-if="c.clienteFinal" class="cliente-final"> · {{ c.clienteFinal }}</span></span>
+              <span class="cliente">{{ c.cliente }}</span>
               <span class="proyecto">{{ c.proyecto }}</span>
             </div>
             <div class="f-usuario">

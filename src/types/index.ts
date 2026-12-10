@@ -160,6 +160,7 @@ export interface PrecioItem {
   itemId: number
   precioUnitario: number | null
   incluidoEnTotal: boolean
+  bonificacionPct: number | null
 }
 
 // ── Vista comercial (GET /comercial/cotizaciones/{id}) ─────
@@ -173,6 +174,7 @@ export interface CondicionesOferta {
   condicionesGenerales: string | null
   leyendaOc: string | null
   notaComercial: string | null
+  bonificacionGeneralPct: number | null
 }
 
 export interface ItemComercial extends PrecioItem {
@@ -268,6 +270,7 @@ export interface OpcionSistemaApi {
   valorNumerico: number | null
   orden: number
   seleccion: 'unica' | 'multiple' | null
+  obligatorio: boolean
   hijos: OpcionSistemaApi[]
 }
 
@@ -309,6 +312,7 @@ export interface PosicionNomenclador {
   etiqueta: string
   seleccion: 'unica' | 'multiple'
   activo: boolean
+  obligatorio: boolean
   codigos: CodigoNomenclador[]
 }
 
@@ -371,6 +375,8 @@ export interface SeccionGuardada {
   detallePuntual: string | null
   /** JSON con { confirmar, importante, desvio } */
   flags: string | null
+  textoEditado: string | null
+  esEditado: boolean
 }
 
 export interface ItemGuardado {
@@ -509,13 +515,20 @@ export interface UsuarioCreado extends UsuarioAdmin {
 // ── Admin: Cliente ─────────────────────────────────────────
 export interface Cliente {
   id: number
-  nombre: string
-  clientesFinales?: ClienteFinal[]
+  razonSocial: string
+  cuit?: string | null
+  email?: string | null
+  telefono?: string | null
+  ciudad?: string | null
+  direccion?: string | null
+  activo: boolean
 }
 
 export interface ClienteFinal {
   id: number
-  nombre: string
+  razonSocial: string
+  cuit?: string | null
+  activo: boolean
 }
 
 // ── Admin: Parámetro ───────────────────────────────────────

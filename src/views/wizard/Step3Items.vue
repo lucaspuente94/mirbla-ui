@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useWizard } from '@/composables/useWizard.js'
 import { useAuthStore } from '@/stores/auth'
+import { useCatalogoStore } from '@/stores/catalogo'
 import ItemCard from '@/components/items/ItemCard.vue'
 import ItemConfigurador from '@/components/items/ItemConfigurador.vue'
 import CierrePanel from '@/components/items/CierrePanel.vue'
@@ -11,6 +12,19 @@ import WizardFooter from '@/components/wizard/WizardFooter.vue'
 
 const { form, itemsResueltos, equiposResueltos, etiquetas, proceso, nextStep, prevStep, quitarItemConSync, moverItem, duplicarItem, agregarItemConSync, reemplazarItemConSync, alternarBloque, guardarItem, cargarDocumento, totalPrincipales, itemsSinPrecio } = useWizard()
 const authStore = useAuthStore()
+const catalogoStore = useCatalogoStore()
+
+const plantillasMandatorias = computed(() =>
+  catalogoStore.plantillas.filter((p) => p.mandatorio)
+)
+const plantillasEnItems = computed(() =>
+  new Set(form.items.map((i) => i.plantillaId))
+)
+const mandatoriasFaltantes = computed(() =>
+  plantillasMandatorias.value.filter((p) => !plantillasEnItems.value.has(p.id))
+)
+
+const alertaMandatorio = ref(null) // null | string[] — nombres de los que faltan
 
 const drawer = ref(null) // null | { item: null } | { item }
 const vista = ref('items')
@@ -25,8 +39,7 @@ const previewEscala = ref(0.75)
 const cotizacionPreview = ref(null)
 const errorPreview = ref('')
 
-async function abrirPreview() {
-  previsualizar.value = true
+async function recargarPreview() {
   cotizacionPreview.value = null
   errorPreview.value = ''
   try {
@@ -34,6 +47,11 @@ async function abrirPreview() {
   } catch {
     errorPreview.value = 'No se pudo cargar el documento guardado. Revisá la conexión e intentá de nuevo.'
   }
+}
+
+async function abrirPreview() {
+  previsualizar.value = true
+  await recargarPreview()
 }
 const previewPaginas = computed(() => previewDoc.value?.totalPaginas ?? 0)
 const previewAlto = computed(() => `calc(${previewPaginas.value} * 1123px * ${previewEscala.value} + ${Math.max(previewPaginas.value - 1, 0) * 16}px)`)
@@ -56,8 +74,17 @@ function abrirEdicion(item) {
 }
 
 async function guardar(item, precio) {
+  const esEdicion = !!drawer.value?.item
+  if (!esEdicion) {
+    const esMandatorio = plantillasMandatorias.value.some((p) => p.id === item.plantillaId)
+    if (!esMandatorio && mandatoriasFaltantes.value.length > 0) {
+      alertaMandatorio.value = mandatoriasFaltantes.value.map((p) => p.nombre)
+      drawer.value = null
+      return
+    }
+  }
   form.comercial.precios[item.id] = precio ?? null
-  if (drawer.value?.item) {
+  if (esEdicion) {
     await reemplazarItemConSync(item)
   } else {
     await agregarItemConSync(item)
@@ -170,7 +197,7 @@ function etiquetaDe(item) {
                 <p v-if="errorPreview" class="step-error" role="alert">{{ errorPreview }}</p>
                 <div v-else class="pdf-scale-outer" :style="{ height: previewAlto, width: `${794 * previewEscala}px` }">
                   <div class="pdf-scale-inner" :style="{ transform: `scale(${previewEscala})` }">
-                    <PdfDocument v-if="cotizacionPreview" ref="previewDoc" :cotizacion="cotizacionPreview" />
+                    <PdfDocument v-if="cotizacionPreview" ref="previewDoc" :cotizacion="cotizacionPreview" :editable="true" @bloqueEditado="recargarPreview" />
                   </div>
                 </div>
               </div>
@@ -197,6 +224,26 @@ function etiquetaDe(item) {
                 @guardar="guardar"
                 @cerrar="drawer = null"
               />
+            </div>
+          </Transition>
+        </div>
+      </Transition>
+    </Teleport>
+
+    <Teleport to="body">
+      <Transition name="overlay">
+        <div v-if="alertaMandatorio" class="overlay overlay--centro" @click.self="alertaMandatorio = null">
+          <Transition name="modal" appear>
+            <div v-if="alertaMandatorio" class="modal-mandatorio" role="alertdialog" aria-modal="true">
+              <div class="modal-mandatorio-icon">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3L21.5 19.5H2.5L12 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 10v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.5" r="1" fill="currentColor"/></svg>
+              </div>
+              <h3 class="modal-mandatorio-titulo">Faltan ítems obligatorios</h3>
+              <p class="modal-mandatorio-desc">Este ítem no se puede agregar hasta que estén cargados los siguientes sistemas obligatorios:</p>
+              <ul class="modal-mandatorio-lista">
+                <li v-for="nombre in alertaMandatorio" :key="nombre">{{ nombre }}</li>
+              </ul>
+              <button class="btn btn--primary" @click="alertaMandatorio = null">Entendido</button>
             </div>
           </Transition>
         </div>
@@ -267,7 +314,7 @@ function etiquetaDe(item) {
 .zoom-btn.activo { background: var(--color-surface); color: var(--color-text-primary); box-shadow: var(--shadow-sm); }
 .modal-body { flex: 1; overflow: auto; padding: var(--space-6); background-image: radial-gradient(var(--color-neutral-300) 0.8px, transparent 0.8px); background-size: 14px 14px; }
 .pdf-scale-outer { margin: 0 auto; position: relative; transition: height 200ms ease, width 200ms ease; }
-.pdf-scale-inner { position: absolute; top: 0; left: 0; transform-origin: top left; width: 794px; pointer-events: none; transition: transform 200ms var(--ease-move); }
+.pdf-scale-inner { position: absolute; top: 0; left: 0; transform-origin: top left; width: 794px; transition: transform 200ms var(--ease-move); }
 .pdf-scale-inner :deep(.pdf-page) { box-shadow: 0 6px 28px rgba(22, 27, 38, 0.18); margin-bottom: 16px; }
 .modal-enter-active { transition: opacity 220ms var(--ease-enter), transform 220ms var(--ease-enter); }
 .modal-leave-active { transition: opacity 140ms ease-out, transform 140ms ease-out; }
@@ -283,5 +330,36 @@ function etiquetaDe(item) {
 .sheet-leave-active { transition: transform 300ms cubic-bezier(0.32, 0.72, 0, 1); }
 .sheet-enter-from, .sheet-leave-to { transform: translateX(100%); }
 .overlay-leave-active .sheet { transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1); transform: translateX(100%); }
+
+/* Modal ítems mandatorios obligatorios */
+.modal-mandatorio {
+  background: #fff; border-radius: 14px;
+  padding: var(--space-7) var(--space-6);
+  max-width: 400px; width: 92%;
+  box-shadow: 0 20px 60px rgba(15,23,42,0.22);
+  display: flex; flex-direction: column; align-items: center; gap: var(--space-4);
+  text-align: center;
+}
+.modal-mandatorio-icon {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: #FEF3C7; display: flex; align-items: center; justify-content: center;
+  color: #D97706; flex-shrink: 0;
+}
+.modal-mandatorio-icon svg { width: 26px; height: 26px; }
+.modal-mandatorio-titulo { font-size: var(--font-size-xl); font-weight: 700; color: var(--color-text-primary); }
+.modal-mandatorio-desc { font-size: var(--font-size-sm); color: var(--color-text-secondary); line-height: 1.6; max-width: 320px; }
+.modal-mandatorio-lista {
+  width: 100%; background: #FFFBEB; border: 1px solid #FCD34D;
+  border-radius: var(--radius-md); padding: var(--space-3) var(--space-4);
+  display: flex; flex-direction: column; gap: var(--space-2);
+}
+.modal-mandatorio-lista li {
+  display: flex; align-items: center; gap: var(--space-2);
+  font-size: var(--font-size-sm); font-weight: 600; color: #92400E;
+}
+.modal-mandatorio-lista li::before {
+  content: ''; width: 7px; height: 7px; border-radius: 50%;
+  background: #D97706; flex-shrink: 0;
+}
 
 </style>

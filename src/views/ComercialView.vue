@@ -29,19 +29,31 @@ const guardada = shallowRef<CotizacionGuardada | null>(null)
 const estado = ref<EstadoCotizacion>('pendiente_precio')
 const condiciones = ref<CondicionesOferta>({
   moneda: 'USD', ivaPct: 21, formaPago: '', plazoEntregaDias: null, lugarEntrega: '',
-  validezDias: null, condicionesGenerales: '', leyendaOc: '', notaComercial: '',
+  validezDias: null, condicionesGenerales: '', leyendaOc: '', notaComercial: '', bonificacionGeneralPct: null,
 })
 const precios = ref<ItemComercial[]>([])
 
 const guardado = ref<'quieto' | 'guardando' | 'guardado' | 'error'>('quieto')
 const aviso = ref('')
-const pdfEnCurso = ref<'tecnico' | 'comercial' | null>(null)
+const pdfEnCurso = ref<'tecnico' | 'comercial' | 'ambos' | null>(null)
 
-const subtotal = computed(() =>
-  precios.value.reduce((suma, p) => (p.incluidoEnTotal && p.precioUnitario != null ? suma + p.precioUnitario * p.cantidad : suma), 0),
+const subtotalBruto = computed(() =>
+  precios.value.reduce((suma, p) => {
+    if (!p.incluidoEnTotal || p.precioUnitario == null) return suma
+    const bonif = p.bonificacionPct ?? 0
+    return suma + p.precioUnitario * p.cantidad * (1 - bonif / 100)
+  }, 0),
 )
+const bonifGeneral = computed(() => condiciones.value.bonificacionGeneralPct ?? 0)
+const subtotal = computed(() => subtotalBruto.value * (1 - bonifGeneral.value / 100))
 const iva = computed(() => subtotal.value * ((condiciones.value.ivaPct || 0) / 100))
 const sinPrecio = computed(() => precios.value.filter((p) => p.relacion === 'principal' && p.precioUnitario == null).length)
+
+function precioNetoItem(p: ItemComercial): number | null {
+  if (p.precioUnitario == null) return null
+  const bonif = p.bonificacionPct ?? 0
+  return p.precioUnitario * (1 - bonif / 100)
+}
 
 const puedeMarcarLista = computed(() => ['pendiente_precio', 'en_proceso_comercial', 'en_revision'].includes(estado.value))
 const puedeGenerarComercial = computed(() => estado.value === 'lista_para_generar' || estado.value === 'generada')
@@ -59,6 +71,7 @@ async function cargarOferta() {
     plazoEntregaDias: resto.plazoEntregaDias, lugarEntrega: resto.lugarEntrega ?? '',
     validezDias: resto.validezDias, condicionesGenerales: resto.condicionesGenerales ?? '',
     leyendaOc: resto.leyendaOc ?? '', notaComercial: resto.notaComercial ?? '',
+    bonificacionGeneralPct: (resto as any).bonificacionGeneralPct ?? null,
   }
   precios.value = items
 }
@@ -112,8 +125,11 @@ async function guardar() {
   guardado.value = 'guardando'
   try {
     await apiGuardarCondicionesComerciales(id, condiciones.value)
-    await apiGuardarPrecios(id, precios.value.map(({ itemId, precioUnitario, incluidoEnTotal }) => ({
-      itemId, precioUnitario: precioUnitario === ('' as unknown) ? null : precioUnitario, incluidoEnTotal,
+    await apiGuardarPrecios(id, precios.value.map(({ itemId, precioUnitario, incluidoEnTotal, bonificacionPct }) => ({
+      itemId,
+      precioUnitario: precioUnitario === ('' as unknown) ? null : precioUnitario,
+      incluidoEnTotal,
+      bonificacionPct: bonificacionPct === ('' as unknown) ? null : (bonificacionPct || null),
     })))
     // Guardar la primera vez pasa la cotización de "pendiente de precio" a "en proceso".
     if (estado.value === 'pendiente_precio') estado.value = 'en_proceso_comercial'
@@ -152,6 +168,22 @@ async function descargarPdf(tipo: 'tecnico' | 'comercial') {
     if (tipo === 'comercial') estado.value = 'generada'
   } catch {
     aviso.value = `No se pudo generar el PDF ${tipo === 'tecnico' ? 'técnico' : 'comercial'}.`
+  } finally {
+    pdfEnCurso.value = null
+  }
+}
+
+async function descargarAmbos() {
+  aviso.value = ''
+  pdfEnCurso.value = 'ambos'
+  try {
+    if (!(await guardar())) throw new Error('sin guardar')
+    const [resTec, resCom] = await Promise.all([apiGenerarPdfTecnico(id), apiGenerarPdfComercial(id)])
+    window.open(resTec.data.url, '_blank')
+    setTimeout(() => window.open(resCom.data.url, '_blank'), 350)
+    estado.value = 'generada'
+  } catch {
+    aviso.value = 'No se pudieron generar los PDFs.'
   } finally {
     pdfEnCurso.value = null
   }
@@ -217,9 +249,17 @@ const documentoAbierto = ref(false)
           </div>
           <div class="header-actions">
             <button v-if="!emitida" class="btn btn--ghost btn--warn" @click="abrirDevolucion">Devolver a técnico</button>
-            <button v-if="puedeGenerarComercial" class="btn btn--primary" :disabled="pdfEnCurso === 'comercial'" @click="descargarPdf('comercial')">
-              {{ pdfEnCurso === 'comercial' ? 'Generando…' : 'PDF comercial' }}
-            </button>
+            <template v-if="puedeGenerarComercial">
+              <button class="btn btn--ghost btn--sm" :disabled="!!pdfEnCurso" @click="descargarPdf('tecnico')">
+                {{ pdfEnCurso === 'tecnico' ? 'Generando…' : 'PDF técnico' }}
+              </button>
+              <button class="btn btn--ghost btn--sm" :disabled="!!pdfEnCurso" @click="descargarPdf('comercial')">
+                {{ pdfEnCurso === 'comercial' ? 'Generando…' : 'PDF comercial' }}
+              </button>
+              <button class="btn btn--primary" :disabled="!!pdfEnCurso" @click="descargarAmbos">
+                {{ pdfEnCurso === 'ambos' ? 'Generando…' : 'Descargar ambos' }}
+              </button>
+            </template>
             <button v-if="puedeMarcarLista" class="btn btn--accent" @click="marcarLista">Marcar lista para generar</button>
           </div>
         </header>
@@ -257,7 +297,9 @@ const documentoAbierto = ref(false)
                 <thead>
                   <tr>
                     <th>N°</th><th>Descripción</th><th class="num">Cant.</th>
-                    <th class="num">Precio unit. ({{ condiciones.moneda }})</th><th class="num">En el total</th><th class="num">Subtotal</th>
+                    <th class="num">Precio unit. ({{ condiciones.moneda }})</th>
+                    <th class="num">Bonif. %</th>
+                    <th class="num">En el total</th><th class="num">Subtotal</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -284,10 +326,25 @@ const documentoAbierto = ref(false)
                       </Transition>
                     </td>
                     <td class="num">
+                      <div class="bonif-item-wrap">
+                        <input
+                          v-model.number="p.bonificacionPct" type="number" min="0" max="100" step="0.5"
+                          class="bonif-item-input" placeholder="—"
+                          :aria-label="`Bonificación del ítem ${p.numeroDisplay}`" @input="programarGuardado"
+                        />
+                        <span v-if="p.bonificacionPct" class="bonif-pct-sign">%</span>
+                      </div>
+                      <p v-if="p.bonificacionPct && p.precioUnitario != null" class="precio-neto">
+                        c/bonif.: {{ importe(precioNetoItem(p)!) }}
+                      </p>
+                    </td>
+                    <td class="num">
                       <input v-model="p.incluidoEnTotal" type="checkbox" :aria-label="`Sumar el ítem ${p.numeroDisplay} al total`" @change="programarGuardado" />
                     </td>
                     <td class="num subtotal">
-                      <template v-if="p.precioUnitario != null && p.incluidoEnTotal">{{ importe(p.precioUnitario * p.cantidad) }}</template>
+                      <template v-if="p.precioUnitario != null && p.incluidoEnTotal">
+                        {{ importe((precioNetoItem(p) ?? p.precioUnitario) * p.cantidad) }}
+                      </template>
                       <span v-else class="na">—</span>
                     </td>
                   </tr>
@@ -296,7 +353,26 @@ const documentoAbierto = ref(false)
 
               <div class="totales">
                 <p v-if="sinPrecio" class="falta">{{ sinPrecio === 1 ? 'Falta el precio de 1 ítem principal' : `Falta el precio de ${sinPrecio} ítems principales` }}</p>
-                <div class="total-row"><span>Subtotal (sin IVA)</span><strong>{{ condiciones.moneda }} {{ importe(subtotal) }}</strong></div>
+                <div class="total-row">
+                  <span>Subtotal (sin IVA)</span>
+                  <strong>{{ condiciones.moneda }} {{ importe(subtotalBruto) }}</strong>
+                </div>
+                <div class="total-row bonif-general-row">
+                  <span>Bonif. general</span>
+                  <div class="bonif-gen-ctrl">
+                    <input
+                      v-model.number="condiciones.bonificacionGeneralPct" type="number" min="0" max="100" step="0.5"
+                      class="bonif-gen-input" placeholder="0"
+                      aria-label="Bonificación general %" @input="programarGuardado"
+                    />
+                    <span class="bonif-pct-sign">%</span>
+                    <span v-if="bonifGeneral > 0" class="bonif-monto">−{{ condiciones.moneda }} {{ importe(subtotalBruto - subtotal) }}</span>
+                  </div>
+                </div>
+                <div v-if="bonifGeneral > 0" class="total-row total-row--subdest">
+                  <span>Subtotal c/bonif.</span>
+                  <strong>{{ condiciones.moneda }} {{ importe(subtotal) }}</strong>
+                </div>
                 <div class="total-row"><span>IVA {{ condiciones.ivaPct }}%</span><strong>{{ condiciones.moneda }} {{ importe(iva) }}</strong></div>
                 <div class="total-row total-row--final"><span>Total</span><strong>{{ condiciones.moneda }} {{ importe(subtotal + iva) }}</strong></div>
               </div>
@@ -447,6 +523,11 @@ const documentoAbierto = ref(false)
 .precio-input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
 .subtotal { font-family: var(--font-mono); font-weight: 700; color: var(--color-primary); }
 .na { color: var(--color-text-disabled); }
+.bonif-item-wrap { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.bonif-item-input { width: 60px; padding: 5px 6px; border: 1px solid var(--color-neutral-300); border-radius: var(--radius-sm); font-size: var(--font-size-sm); font-family: var(--font-mono); text-align: right; transition: border-color 150ms ease; }
+.bonif-item-input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
+.bonif-pct-sign { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+.precio-neto { margin: 2px 0 0; font-size: var(--font-size-xs); color: var(--color-success); font-family: var(--font-mono); text-align: right; }
 .totales { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 2px solid var(--color-neutral-200); display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-end; }
 .falta { margin: 0; font-size: var(--font-size-xs); font-weight: 600; color: var(--color-error); }
 .total-row { display: flex; gap: var(--space-8); font-size: var(--font-size-sm); }
@@ -455,6 +536,13 @@ const documentoAbierto = ref(false)
 .total-row--final { padding-top: var(--space-2); border-top: 1px solid var(--color-neutral-200); }
 .total-row--final span { font-weight: 700; color: var(--color-text-primary); font-size: var(--font-size-base); }
 .total-row--final strong { font-size: var(--font-size-lg); color: var(--color-primary); }
+.bonif-general-row span { color: var(--color-text-secondary); }
+.bonif-gen-ctrl { display: flex; align-items: center; gap: 4px; }
+.bonif-gen-input { width: 56px; padding: 4px 6px; border: 1px solid var(--color-neutral-300); border-radius: var(--radius-sm); font-size: var(--font-size-sm); font-family: var(--font-mono); text-align: right; transition: border-color 150ms ease; }
+.bonif-gen-input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0 3px var(--color-primary-light); }
+.bonif-monto { font-family: var(--font-mono); font-size: var(--font-size-xs); color: var(--color-error); font-weight: 600; min-width: 110px; text-align: right; }
+.total-row--subdest span { font-size: var(--font-size-sm); color: var(--color-text-secondary); font-style: italic; }
+.total-row--subdest strong { font-family: var(--font-mono); font-size: var(--font-size-sm); color: var(--color-text-primary); min-width: 150px; text-align: right; }
 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .field { display: flex; flex-direction: column; gap: var(--space-1); }

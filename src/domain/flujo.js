@@ -19,14 +19,18 @@ export function construirFlujoItem(item, { unidades = { presion: 'bar', caudal: 
 
   for (const b of item.bloques) {
     if (!b.incluido || !b.activado) continue
-    out.push({ t: 'bloqueTitulo', titulo: b.titulo, flags: b.flags, keepWithNext: true })
-    b.parrafos.forEach((p) => out.push({ t: 'parrafo', texto: p, flags: b.flags }))
+    const editMeta = b.bloqueResueltoId
+      ? { tipo: 'bloque', bloqueResueltoId: b.bloqueResueltoId }
+      : (b.id ? { tipo: 'bloque_local', bloqueId: b.id } : null)
+    out.push({ t: 'bloqueTitulo', titulo: b.titulo, flags: b.flags, keepWithNext: true, editMeta, esEditado: b.esEditado ?? false, parrafos: b.parrafos, bullets: b.bullets, parrafosOriginales: b.parrafosOriginales, bulletsOriginales: b.bulletsOriginales, textoEditado: b.textoEditado })
+    b.parrafos.forEach((p) => out.push({ t: 'parrafo', texto: p, flags: b.flags, editMeta, esEditado: b.esEditado ?? false, parrafos: b.parrafos, bullets: b.bullets, parrafosOriginales: b.parrafosOriginales, bulletsOriginales: b.bulletsOriginales, textoEditado: b.textoEditado }))
     if (b.tabla) out.push({ t: 'tablaKV', filas: b.tabla })
-    b.bullets.forEach((bu) => out.push({ t: 'bullet', n: bu.n, texto: bu.t, flags: bu.flags }))
+    b.bullets.forEach((bu) => out.push({ t: 'bullet', n: bu.n, texto: bu.t, flags: bu.flags, editMeta, esEditado: b.esEditado ?? false, parrafos: b.parrafos, bullets: b.bullets, parrafosOriginales: b.parrafosOriginales, bulletsOriginales: b.bulletsOriginales, textoEditado: b.textoEditado }))
     if (b.detalle) out.push({ t: 'parrafo', texto: b.detalle, estilo: 'detalle' })
   }
 
   if (item.svgKey) out.push({ t: 'imagen', svgKey: item.svgKey, caption: `Esquema representativo – ${item.codigo}. Imagen a modo representativo, no condicional.` })
+  if (item.imagenUrl) out.push({ t: 'adjunto', url: item.imagenUrl })
   if (item.cantidad > 1) out.push({ t: 'kv', k: 'Cantidad', v: `${item.cantidad} unidades` })
   if (item.detalle) out.push({ t: 'parrafo', texto: item.detalle, estilo: 'detalle' })
   return out
@@ -58,7 +62,14 @@ function tablaEquipos(filas, unidades, conBomba) {
 export function construirFlujoTecnico(cot) {
   const out = []
   out.push({ t: 'destinatario', meta: cot.meta })
-  out.push({ t: 'intro', saludo: 'De nuestra consideración:', texto: cot.intro })
+  out.push({
+    t: 'intro',
+    saludo: 'De nuestra consideración:',
+    texto: cot.intro,
+    editMeta: cot.cotId ? { tipo: 'intro', cotId: cot.cotId } : null,
+    esEditado: !!cot.introEditada,
+    textoEditado: cot.introEditada ?? null,
+  })
 
   const hayLista = cot.condiciones.lista.length > 0
   const hayEquipos = cot.condiciones.equipos.length > 0
@@ -68,7 +79,14 @@ export function construirFlujoTecnico(cot) {
     if (hayEquipos) out.push(...tablaEquipos(cot.condiciones.equipos, cot.unidades, false))
   }
 
-  if (cot.textoPuente) out.push({ t: 'parrafo', texto: cot.textoPuente, estilo: 'puente' })
+  if (cot.textoPuente) out.push({
+    t: 'parrafo',
+    texto: cot.textoPuente,
+    estilo: 'puente',
+    editMeta: cot.cotId ? { tipo: 'textoPuente', cotId: cot.cotId } : null,
+    esEditado: !!cot.textoPuenteEditado,
+    textoEditado: cot.textoPuenteEditado ?? null,
+  })
 
   cot.items.forEach((item) => out.push(...construirFlujoItem(item, { unidades: cot.unidades })))
 
@@ -76,7 +94,7 @@ export function construirFlujoTecnico(cot) {
     out.push({ t: 'seccion', titulo: cot.hayDesvios ? 'NOTAS ACLARATORIAS Y DESVÍOS' : 'NOTAS ACLARATORIAS', keepWithNext: true })
     cot.notas.forEach((n, i) => out.push({ t: 'nota', i: i + 1, texto: n.texto, flag: n.flag, desvio: n.tipo === 'desvio' }))
   }
-  if (cot.garantia) out.push({ t: 'garantia', texto: cot.garantia })
+  if (cot.garantia) out.push({ t: 'garantia', texto: cot.garantia, editMeta: null, esEditado: false })
   return out
 }
 

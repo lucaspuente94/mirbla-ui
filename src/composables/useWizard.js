@@ -39,8 +39,6 @@ function formInicial() {
     tipoPropuesta: 'firme',
     cliente: '',
     clienteId: null,
-    clienteFinalId: null,
-    clienteFinal: '',
     contacto: '',
     refInterna: '',
     prNumero: '1433',
@@ -132,7 +130,7 @@ const itemsSinGuardar = computed(() => _form.items.filter((it) => !it.backendId 
 function buildEncabezadoPayload(form) {
   return {
     clienteId: form.clienteId ?? null,
-    clienteFinalId: form.clienteFinalId ?? null,
+    clienteFinalId: null,
     contacto: form.contacto ?? '',
     proyecto: form.nombreProyecto ?? '',
     prNumero: form.prNumero ?? '',
@@ -169,6 +167,8 @@ function buildItemPayload(item) {
     campos: item.campos ?? {},
     bloquesExcluidos: item.bloquesExcluidos ?? [],
     detallesBloque: item.detallesBloque ?? {},
+    textosEditados: item.textosEditados ?? {},
+    imagenClave: item.imagenClave ?? null,
   }
 }
 
@@ -339,7 +339,6 @@ async function retomar(id) {
   Object.assign(_form, cabeceraGuardada(data), {
     cotizacionId: data.id,
     clienteId: data.cliente?.id ?? null,
-    clienteFinalId: data.clienteFinal?.id ?? null,
     refInterna: data.referenciaInterna ?? '',
     revision: data.revision > 1 ? `rev${data.revision}` : '',
     condiciones: data.condiciones ?? [],

@@ -95,7 +95,7 @@ export function construirCotizacionDesdeForm(form) {
   const equipos = resolverEquipos(form)
   const items = resolverItems(form, equipos)
   const comercial = form.comercial ?? { incluir: false, precios: {} }
-  const cliente = [form.cliente, form.clienteFinal].filter(Boolean).join('; ')
+  const cliente = form.cliente
   const notas = form.notasEnabled === false ? [] : (form.notas ?? [])
   return {
     meta: {

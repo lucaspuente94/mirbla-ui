@@ -9,6 +9,7 @@ import {
   apiAgregarBloqueAPlantilla, apiQuitarBloqueAPlantilla,
   apiAgregarFamiliaAPlantilla, apiQuitarFamiliaAPlantilla,
   apiActualizarBloque, apiActualizarVariante,
+  apiActualizarPosicion,
   apiPatchOpcionSistema, apiCrearOpcionSistema, apiEliminarOpcionSistema,
 } from '@/api/admin'
 
@@ -308,6 +309,7 @@ async function crearNodo() {
   } catch (e: any) { error.value = e?.response?.data?.message ?? 'Error' }
   finally { saving.value = false }
 }
+
 
 // ── BLOQUE ─────────────────────────────────────────────────────────────────
 
@@ -637,6 +639,8 @@ function condicionTexto(cond: Record<string, unknown>): string {
             <div v-if="sel.datos.nombreClave" class="meta-pill">
               nombre_clave: <code>{{ sel.datos.nombreClave }}</code>
             </div>
+
+
             <div class="subsec">
               <h3 class="subsec-title">Códigos</h3>
               <div class="codes-table-wrap">
@@ -895,4 +899,13 @@ function condicionTexto(cond: Record<string, unknown>): string {
 .parrafo-textarea { flex: 1; padding: var(--space-2) var(--space-3); border: 1px solid var(--color-neutral-200); border-radius: var(--radius-md); font-size: var(--font-size-sm); font-family: inherit; resize: vertical; line-height: 1.5; }
 .parrafo-textarea:focus { outline: 2px solid var(--color-primary); border-color: transparent; }
 .empty-hint { font-size: var(--font-size-sm); color: var(--color-text-disabled); font-style: italic; padding: var(--space-2) 0; }
+
+/* ── Obligatorio posición ─────────────────────────────────────────────────── */
+.switch { position: relative; display: inline-flex; cursor: pointer; }
+.switch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.track { width: 36px; height: 20px; border-radius: var(--radius-full); background: var(--color-neutral-300); position: relative; transition: background 200ms ease; }
+.thumb { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: var(--shadow-sm); transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.switch input:checked + .track { background: var(--color-warning); }
+.switch input:checked + .track .thumb { transform: translateX(16px); }
+.switch input:disabled + .track { opacity: 0.5; cursor: not-allowed; }
 </style>

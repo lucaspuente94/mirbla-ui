@@ -46,7 +46,6 @@ const secciones = computed(() => [
       ['Propuesta', form.tipoPropuesta === 'budget' ? 'Budget' : 'Oferta firme'],
       ['Documento', com.value.incluir ? 'Técnica y comercial' : 'Solo técnica'],
       ['Cliente', o(form.cliente)],
-      ['Cliente final', o(form.clienteFinal)],
       ['Contacto', o(form.contacto)],
       ['Proyecto', o(form.nombreProyecto)],
       ['Ref. Int.', [form.refInterna, form.revision].filter(Boolean).join(' '), 'mono'],
@@ -117,7 +116,7 @@ function precioDe(it) {
     <header class="rail-head">
       <p class="eyebrow">Expediente</p>
       <p class="rail-ref">{{ form.refInterna || 'Sin referencia' }}<span v-if="form.revision" class="rail-rev">{{ form.revision }}</span></p>
-      <p class="rail-cliente">{{ form.cliente || 'Cliente a definir' }}<template v-if="form.clienteFinal"> · {{ form.clienteFinal }}</template></p>
+      <p class="rail-cliente">{{ form.cliente || 'Cliente a definir' }}</p>
     </header>
 
     <ol class="rail-steps">
