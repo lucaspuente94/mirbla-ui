@@ -16,6 +16,7 @@ import {
   apiTomarCotizacion,
 } from '@/api/cotizaciones'
 import { tieneOfertaComercial } from '@/domain/estados'
+import { resolveDownloadUrl } from '@/api/http'
 import type { CotizacionGuardada } from '@/types'
 
 const router = useRouter()
@@ -63,7 +64,7 @@ async function hacer(que: NonNullable<typeof enCurso.value>, falla: string, acci
 
 const descargarPdf = () =>
   hacer('pdf', 'No se pudo generar el PDF.', async () => {
-    window.open((await apiGenerarPdfTecnico(id)).data.url, '_blank')
+    window.open(resolveDownloadUrl((await apiGenerarPdfTecnico(id)).data.url), '_blank')
   })
 
 const enviar = () =>

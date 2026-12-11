@@ -1146,24 +1146,6 @@ function confirmarEliminar() {
           </div>
         </div>
 
-        <!-- Obligatorio toggle -->
-        <div class="detail-card mandatorio-card" :class="{ 'mandatorio-card--on': activaPlantilla.mandatorio }">
-          <div class="mandatorio-row">
-            <div class="mandatorio-info">
-              <span class="mandatorio-label">
-                <span v-if="activaPlantilla.mandatorio" class="mandatorio-dot"></span>
-                Obligatorio en toda cotización
-              </span>
-              <span class="mandatorio-desc">Si está activo, el sistema avisa al cotizador cuando este producto no fue incluido.</span>
-            </div>
-            <label class="switch" :title="activaPlantilla.mandatorio ? 'Desactivar obligatorio' : 'Activar obligatorio'">
-              <input type="checkbox" :checked="activaPlantilla.mandatorio" :disabled="saving" @change="toggleMandatorio" />
-              <span class="track"><span class="thumb"></span></span>
-            </label>
-          </div>
-          <span v-if="guardadoOk && modoEdicion === null" class="ok-msg" style="font-size:11px">✓ Guardado</span>
-        </div>
-
         <!-- Textos generales de la plantilla -->
         <div class="detail-card">
           <h3 class="detail-section-title">Textos generales</h3>

@@ -5,7 +5,7 @@
 import axios from 'axios'
 
 const http = axios.create({
-  baseURL: '/api/v1',
+  baseURL: (import.meta.env.VITE_API_BASE_URL ?? '') + '/api/v1',
   timeout: 30_000,
 })
 
@@ -80,7 +80,7 @@ http.interceptors.response.use(
     }
 
     try {
-      const { data } = await axios.post('/api/v1/auth/refresh', { refreshToken })
+      const { data } = await http.post('/auth/refresh', { refreshToken })
       const stored = raw ? JSON.parse(raw) : {}
       stored.accessToken = data.accessToken
       stored.refreshToken = data.refreshToken
@@ -105,6 +105,11 @@ function redirectToLogin() {
   if (window.location.pathname !== '/login') {
     window.location.href = '/login'
   }
+}
+
+export function resolveDownloadUrl(relativeUrl: string): string {
+  const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+  return base + relativeUrl
 }
 
 export default http

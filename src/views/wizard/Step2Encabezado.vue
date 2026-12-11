@@ -210,10 +210,6 @@ const pistaPropuesta = computed(() => {
           </div>
           <div class="field field--split">
             <div class="field">
-              <label class="field-label" for="rev">Revisión</label>
-              <input id="rev" v-model="form.revision" type="text" class="field-input field-input--mono" placeholder="— (rev2, rev3…)" />
-            </div>
-            <div class="field">
               <label class="field-label" for="pr">PR</label>
               <input id="pr" v-model="form.prNumero" type="text" class="field-input field-input--mono" placeholder="1433" />
             </div>
@@ -273,45 +269,6 @@ const pistaPropuesta = computed(() => {
         </section>
       </Transition>
 
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h3 class="card-title card-title--plain">Condiciones de operación</h3>
-            <p class="card-sub">Elegí parámetros del catálogo y cargá el valor. Si no hay, la sección no se imprime.</p>
-          </div>
-          <span v-if="proceso" class="proceso-ok">
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8l3.5 3.5L13 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Datos suficientes para sugerir bomba
-          </span>
-        </div>
-
-        <TransitionGroup v-if="form.condiciones.length" tag="ul" name="filas" class="cond-list">
-          <li v-for="c in form.condiciones" :key="c.id" class="cond">
-            <span class="cond-nombre">{{ param(c).nombre }}</span>
-            <div class="cond-valor">
-              <select v-if="param(c).tipo === 'opcion'" v-model="c.valor" class="in">
-                <option v-for="o in param(c).opciones" :key="o" :value="o">{{ o }}</option>
-              </select>
-              <input v-else-if="param(c).tipo === 'numero'" v-model.number="c.valor" type="number" step="any" class="in in--n" :aria-label="param(c).nombre" />
-              <input v-else v-model="c.valor" type="text" class="in" :placeholder="param(c).placeholder" :aria-label="param(c).nombre" />
-              <span v-if="param(c).tipo === 'numero'" class="unidad">{{ unidadCanonica(param(c)) }}</span>
-            </div>
-            <button class="obs-btn" :class="{ activo: c.observacion }" @click="obsAbierta[c.id] = !obsAbierta[c.id]">observación</button>
-            <button class="del" @click="quitar(c.id)" aria-label="Quitar parámetro"><svg viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-            <Transition name="slide">
-              <input v-if="obsAbierta[c.id]" v-model="c.observacion" type="text" class="in in--obs" placeholder="Aclaración breve que se imprime entre paréntesis" />
-            </Transition>
-          </li>
-        </TransitionGroup>
-        <p v-else class="vacio">Sin condiciones cargadas.</p>
-
-        <div class="chips">
-          <button v-for="p in disponibles" :key="p.id" class="chip" @click="agregarParametro(p.id)">
-            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-            {{ p.nombre }}
-          </button>
-        </div>
-      </section>
     </div>
 
     <p v-if="errorGuardado" class="step-error" role="alert">{{ errorGuardado }}</p>

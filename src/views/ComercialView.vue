@@ -16,6 +16,7 @@ import {
 } from '@/api/comercial'
 import { apiGetCotizacionGuardada, apiGenerarPdfTecnico } from '@/api/cotizaciones'
 import { formatFecha } from '@/domain/unidades.js'
+import { resolveDownloadUrl } from '@/api/http'
 import type { CondicionesOferta, CotizacionGuardada, EstadoCotizacion, ItemComercial, PrecioSugerido } from '@/types'
 
 const router = useRouter()
@@ -164,7 +165,7 @@ async function descargarPdf(tipo: 'tecnico' | 'comercial') {
   try {
     if (!(await guardar())) throw new Error('sin guardar')
     const { data } = tipo === 'tecnico' ? await apiGenerarPdfTecnico(id) : await apiGenerarPdfComercial(id)
-    window.open(data.url, '_blank')
+    window.open(resolveDownloadUrl(data.url), '_blank')
     if (tipo === 'comercial') estado.value = 'generada'
   } catch {
     aviso.value = `No se pudo generar el PDF ${tipo === 'tecnico' ? 'técnico' : 'comercial'}.`
@@ -179,8 +180,8 @@ async function descargarAmbos() {
   try {
     if (!(await guardar())) throw new Error('sin guardar')
     const [resTec, resCom] = await Promise.all([apiGenerarPdfTecnico(id), apiGenerarPdfComercial(id)])
-    window.open(resTec.data.url, '_blank')
-    setTimeout(() => window.open(resCom.data.url, '_blank'), 350)
+    window.open(resolveDownloadUrl(resTec.data.url), '_blank')
+    setTimeout(() => window.open(resolveDownloadUrl(resCom.data.url), '_blank'), 350)
     estado.value = 'generada'
   } catch {
     aviso.value = 'No se pudieron generar los PDFs.'

@@ -7,6 +7,7 @@ import WizardFooter from '@/components/wizard/WizardFooter.vue'
 import { useBorradores } from '@/composables/useBorradores.js'
 import { moneda } from '@/domain/unidades.js'
 import { apiEnviarAComercial, apiReenviarAComercial, apiGenerarPdfTecnico } from '@/api/cotizaciones.ts'
+import { resolveDownloadUrl } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 
 const router = useRouter()
@@ -50,7 +51,7 @@ async function descargarPDF() {
   pdfState.value = 'loading'
   try {
     const { data } = await apiGenerarPdfTecnico(form.cotizacionId)
-    window.open(data.url, '_blank')
+    window.open(resolveDownloadUrl(data.url), '_blank')
     pdfState.value = 'done'
   } catch {
     pdfState.value = 'error'
