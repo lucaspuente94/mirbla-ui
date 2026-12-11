@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { apiGetEjes, apiEliminarValorEje, apiCrearValorEje } from '@/api/admin'
+import { apiGetEjes, apiEliminarValorEje, apiCrearValorEje, apiPlaceholdersDesconocidos } from '@/api/admin'
+import { mensajeDeError } from '@/api/errores'
 
 interface ValorEje {
   id: string
+  orden: number
   codigo: string
   etiqueta: string
   descripcion?: string
@@ -12,8 +14,7 @@ interface ValorEje {
 interface Eje {
   id: string
   nombre: string
-  unidades?: string
-  tipo?: string
+  descripcion?: string
   default?: string
   valores?: ValorEje[]
 }
@@ -32,6 +33,8 @@ const errorNuevo = ref('')
 
 // Eliminar
 const eliminandoId = ref<string | null>(null)
+const errorEliminar = ref('')
+const avisoNuevo = ref('')
 
 onMounted(cargar)
 
@@ -43,10 +46,11 @@ async function cargar() {
     ejes.value = (Array.isArray(data) ? data : []).map((e: any): Eje => ({
       id: e.id,
       nombre: e.nombre,
-      tipo: e.descripcion ?? undefined,
+      descripcion: e.descripcion ?? undefined,
       default: e.valorDefaultId ?? undefined,
       valores: (e.valores ?? []).map((v: any): ValorEje => ({
         id: v.id,
+        orden: v.orden ?? 0,
         codigo: v.codigoCorto ?? v.id,
         etiqueta: v.etiqueta,
         descripcion: v.textoComercial ?? undefined,
@@ -64,19 +68,23 @@ function seleccionarEje(eje: Eje) {
   showNuevoValor.value = false
   nuevoValor.value = { codigo: '', etiqueta: '', descripcion: '' }
   errorNuevo.value = ''
+  errorEliminar.value = ''
+  avisoNuevo.value = ''
 }
 
-async function eliminarValor(valorId: string) {
+async function eliminarValor(valor: ValorEje) {
   const eje = ejeSeleccionado.value
   if (!eje) return
-  eliminandoId.value = valorId
+  if (!window.confirm(`¿Eliminar el valor «${valor.etiqueta}»? Deja de ofrecerse en las cotizaciones nuevas.`)) return
+  eliminandoId.value = valor.id
+  errorEliminar.value = ''
   try {
-    await apiEliminarValorEje(eje.id, valorId)
+    await apiEliminarValorEje(eje.id, valor.id)
     if (eje.valores) {
-      eje.valores = eje.valores.filter((v) => v.id !== valorId)
+      eje.valores = eje.valores.filter((v) => v.id !== valor.id)
     }
-  } catch {
-    // Error silencioso — el usuario puede reintentar
+  } catch (e) {
+    errorEliminar.value = mensajeDeError(e, 'No se pudo eliminar el valor.')
   } finally {
     eliminandoId.value = null
   }
@@ -84,17 +92,22 @@ async function eliminarValor(valorId: string) {
 
 async function agregarValor() {
   const eje = ejeSeleccionado.value
-  if (!eje || !nuevoValor.value.codigo || !nuevoValor.value.etiqueta) return
+  if (!eje || !nuevoValor.value.codigo.trim() || !nuevoValor.value.etiqueta.trim()) return
+  const codigo = nuevoValor.value.codigo.trim().toUpperCase().replace(/\s+/g, '_')
+  // El código forma parte de la dirección con la que después se edita o elimina el valor.
+  if (!/^[A-Z0-9_.-]+$/.test(codigo)) {
+    errorNuevo.value = 'El código solo puede tener letras, números, punto, guion y guion bajo.'
+    return
+  }
+  if (eje.valores?.some((v) => v.codigo.toUpperCase() === codigo)) {
+    errorNuevo.value = `Ya hay un valor con el código ${codigo}.`
+    return
+  }
   savingNuevo.value = true
   errorNuevo.value = ''
+  avisoNuevo.value = ''
   try {
-    const codigo = nuevoValor.value.codigo.trim().toUpperCase().replace(/\s+/g, '_')
     const id = `${eje.id}:${codigo}`
-    // El servidor pisa el valor existente si el id se repite.
-    if (eje.valores?.some((v) => v.id === id)) {
-      errorNuevo.value = `Ya hay un valor con el código ${codigo}.`
-      return
-    }
     const etiqueta = nuevoValor.value.etiqueta.trim()
     const descripcion = nuevoValor.value.descripcion.trim()
     await apiCrearValorEje(eje.id, {
@@ -105,14 +118,19 @@ async function agregarValor() {
       textoDraft: false,
       subCodigo: null,
       condicion: null,
-      orden: eje.valores?.length ?? 0,
+      orden: Math.max(-1, ...(eje.valores ?? []).map((v) => v.orden)) + 1,
     })
     if (!eje.valores) eje.valores = []
-    eje.valores.push({ id, codigo, etiqueta, descripcion: descripcion || undefined })
+    await cargar()
+    ejeSeleccionado.value = ejes.value.find((e) => e.id === eje.id) ?? null
     nuevoValor.value = { codigo: '', etiqueta: '', descripcion: '' }
     showNuevoValor.value = false
-  } catch {
-    errorNuevo.value = 'No se pudo agregar el valor.'
+    if (descripcion.includes('{')) {
+      const { data } = await apiPlaceholdersDesconocidos([descripcion])
+      if (data.length) avisoNuevo.value = `Se agregó, pero ${data.join(', ')} no coincide con ningún dato del catálogo y va a salir impreso tal cual en la oferta.`
+    }
+  } catch (e) {
+    errorNuevo.value = mensajeDeError(e, 'No se pudo agregar el valor.')
   } finally {
     savingNuevo.value = false
   }
@@ -122,7 +140,7 @@ async function agregarValor() {
 <template>
   <div class="gestor-section">
     <div class="section-header">
-      <h1 class="section-title">Otras opciones</h1>
+      <h1 class="section-title">Todas las opciones</h1>
     </div>
 
     <div v-if="loading" class="state-msg">Cargando...</div>
@@ -135,8 +153,7 @@ async function agregarValor() {
             <tr>
               <th>ID</th>
               <th>Nombre</th>
-              <th>Unidades</th>
-              <th>Tipo</th>
+              <th>Descripción</th>
               <th>Default</th>
             </tr>
           </thead>
@@ -155,8 +172,7 @@ async function agregarValor() {
             >
               <td><code class="mono">{{ eje.id }}</code></td>
               <td class="td-nombre">{{ eje.nombre }}</td>
-              <td><span class="text-muted">{{ eje.unidades ?? '—' }}</span></td>
-              <td><span class="text-muted">{{ eje.tipo ?? '—' }}</span></td>
+              <td><span class="text-muted">{{ eje.descripcion ?? '—' }}</span></td>
               <td><code class="mono mono--sm">{{ eje.default ?? '—' }}</code></td>
             </tr>
           </tbody>
@@ -182,14 +198,14 @@ async function agregarValor() {
             <div class="form-row-3">
               <div class="field">
                 <label class="field-label">Código</label>
-                <input v-model="nuevoValor.codigo" type="text" class="field-input" placeholder="ej: FA-125" />
+                <input v-model="nuevoValor.codigo" type="text" class="field-input" placeholder="ej: FA-125" maxlength="20" />
               </div>
               <div class="field">
                 <label class="field-label">Etiqueta</label>
-                <input v-model="nuevoValor.etiqueta" type="text" class="field-input" placeholder="ej: FA 125" />
+                <input v-model="nuevoValor.etiqueta" type="text" class="field-input" placeholder="ej: FA 125" maxlength="200" />
               </div>
               <div class="field">
-                <label class="field-label">Descripción</label>
+                <label class="field-label">Texto para la oferta</label>
                 <input v-model="nuevoValor.descripcion" type="text" class="field-input" placeholder="Opcional" />
               </div>
             </div>
@@ -198,13 +214,16 @@ async function agregarValor() {
               <button class="btn btn--ghost" @click="showNuevoValor = false">Cancelar</button>
               <button
                 class="btn btn--primary"
-                :disabled="savingNuevo || !nuevoValor.codigo || !nuevoValor.etiqueta"
+                :disabled="savingNuevo || !nuevoValor.codigo.trim() || !nuevoValor.etiqueta.trim()"
                 @click="agregarValor"
               >
                 {{ savingNuevo ? 'Agregando...' : 'Agregar' }}
               </button>
             </div>
           </div>
+
+          <p v-if="errorEliminar" class="error-msg" role="alert">{{ errorEliminar }}</p>
+          <p v-if="avisoNuevo" class="error-msg" role="status">{{ avisoNuevo }}</p>
 
           <!-- Tabla de valores -->
           <div v-if="ejeSeleccionado.valores?.length">
@@ -213,7 +232,7 @@ async function agregarValor() {
                 <tr>
                   <th>Código</th>
                   <th>Etiqueta</th>
-                  <th>Descripción</th>
+                  <th>Texto para la oferta</th>
                   <th></th>
                 </tr>
               </thead>
@@ -226,7 +245,7 @@ async function agregarValor() {
                     <button
                       class="btn-eliminar-row"
                       :disabled="eliminandoId === v.id"
-                      @click="eliminarValor(v.id)"
+                      @click="eliminarValor(v)"
                       :aria-label="`Eliminar valor ${v.etiqueta}`"
                     >
                       {{ eliminandoId === v.id ? '...' : '×' }}

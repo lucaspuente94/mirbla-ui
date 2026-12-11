@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
-import { apiGetBloques, apiGuardarTextoBloque, varianteBase } from '@/api/admin'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
+import { apiGetBloques, apiGuardarTextoBloque, apiPlaceholdersDesconocidos, varianteBase } from '@/api/admin'
+import { mensajeDeError } from '@/api/errores'
 
 interface Bullet {
   nivel: 1 | 2 | 3
@@ -15,7 +17,18 @@ interface Bloque {
   tipo: string
   parrafos?: string[]
   bullets?: Bullet[]
-  origen: { id: string; variantes?: Array<{ id: number }> }
+  /** Qué variante se está editando, cuando el texto cambia según las opciones elegidas. */
+  notaVariantes: string
+  origen: { id: string; especial?: string | null; variantes?: Array<{ id: number }> }
+}
+
+function notaDeVariantes(variantes: any[] = [], base: any): string {
+  const condicion = Object.entries(base?.condicion ?? {}).map(([eje, valor]) => `${eje} = ${valor}`).join(' y ')
+  if (variantes.length <= 1 && !condicion) return ''
+  const cual = condicion ? `la que aplica cuando ${condicion}` : 'la general, que sale cuando ninguna otra aplica'
+  return variantes.length > 1
+    ? `Este texto tiene ${variantes.length} versiones según las opciones elegidas. Acá se edita ${cual}; las demás no se modifican.`
+    : `Este texto solo sale cuando ${condicion}.`
 }
 
 // ── Estado lista ──────────────────────────────────────────
@@ -29,11 +42,12 @@ const bloqueSeleccionado = ref<Bloque | null>(null)
 const saving = ref(false)
 const errorGuardar = ref('')
 const guardadoOk = ref(false)
+const avisoPlaceholders = ref('')
 
 // Formulario local
 const editorNombre = ref('')
 const editorCodigo = ref('')
-const editorTipo = ref('descripcion')
+const editorTipo = ref('parrafo')
 const editorParrafos = ref<string[]>([])
 const editorBullets = ref<Bullet[]>([])
 
@@ -50,6 +64,7 @@ async function traerBloques(): Promise<Bloque[]> {
       tipo: b.tipoBloque ?? '',
       parrafos: base?.parrafos ?? [],
       bullets: (base?.bullets ?? []).map((v: any): Bullet => ({ nivel: v.n ?? 1, texto: v.t ?? '', flags: v.flags })),
+      notaVariantes: notaDeVariantes(b.variantes, base),
       origen: b,
     }
   })
@@ -77,6 +92,25 @@ const bloquesFiltrados = computed(() => {
   )
 })
 
+const contenidoDelEditor = () => JSON.stringify([
+  editorNombre.value, editorTipo.value,
+  editorParrafos.value.filter((p) => p.trim()),
+  editorBullets.value.filter((b) => b.texto.trim()).map((b) => [b.nivel, b.texto]),
+])
+const contenidoGuardado = ref('')
+const haySinGuardar = computed(() => !!bloqueSeleccionado.value && contenidoDelEditor() !== contenidoGuardado.value)
+
+function puedeDescartar(): boolean {
+  return !haySinGuardar.value || window.confirm('Hay cambios sin guardar en este texto. ¿Descartarlos?')
+}
+onBeforeRouteLeave(puedeDescartar)
+onBeforeRouteUpdate(puedeDescartar)
+
+function elegir(bloque: Bloque) {
+  if (bloque.id === bloqueSeleccionado.value?.id || saving.value || !puedeDescartar()) return
+  cargarEnEditor(bloque)
+}
+
 function cargarEnEditor(bloque: Bloque) {
   bloqueSeleccionado.value = bloque
   editorNombre.value = bloque.nombre
@@ -84,15 +118,17 @@ function cargarEnEditor(bloque: Bloque) {
   editorTipo.value = bloque.tipo
   editorParrafos.value = bloque.parrafos ? [...bloque.parrafos] : []
   editorBullets.value = bloque.bullets ? bloque.bullets.map((b) => ({ ...b })) : []
+  contenidoGuardado.value = contenidoDelEditor()
   errorGuardar.value = ''
   guardadoOk.value = false
+  avisoPlaceholders.value = ''
 }
 
 watch(bloqueSeleccionado, (b) => {
   if (!b) {
     editorNombre.value = ''
     editorCodigo.value = ''
-    editorTipo.value = 'descripcion'
+    editorTipo.value = 'parrafo'
     editorParrafos.value = []
     editorBullets.value = []
   }
@@ -104,21 +140,33 @@ async function guardar() {
   saving.value = true
   errorGuardar.value = ''
   guardadoOk.value = false
+  const parrafos = editorParrafos.value.filter((p) => p.trim())
+  const bullets = editorBullets.value.filter((b) => b.texto.trim()).map((b) => ({ n: b.nivel, t: b.texto, flags: b.flags }))
   try {
     await apiGuardarTextoBloque(bloque.origen, {
       titulo: editorNombre.value,
       tipoBloque: editorTipo.value || undefined,
-      parrafos: editorParrafos.value.filter((p) => p.trim()),
-      bullets: editorBullets.value.filter((b) => b.texto.trim()).map((b) => ({ n: b.nivel, t: b.texto, flags: b.flags })),
+      parrafos,
+      bullets,
     })
+  } catch (e) {
+    errorGuardar.value = mensajeDeError(e, 'No se pudo guardar. Intentá de nuevo.')
+    saving.value = false
+    return
+  }
+  contenidoGuardado.value = contenidoDelEditor()
+  guardadoOk.value = true
+  setTimeout(() => { guardadoOk.value = false }, 2500)
+  try {
     const idGuardado = bloque.id
     bloques.value = await traerBloques()
     const recargado = bloques.value.find((b) => b.id === idGuardado)
     if (recargado) cargarEnEditor(recargado)
     guardadoOk.value = true
-    setTimeout(() => { guardadoOk.value = false }, 2500)
+    const { data } = await apiPlaceholdersDesconocidos([...parrafos, ...bullets.map((b) => b.t)])
+    if (data.length) avisoPlaceholders.value = `${data.join(', ')} no coincide con ningún dato del catálogo y va a salir impreso tal cual en la oferta.`
   } catch {
-    errorGuardar.value = 'No se pudo guardar. Intentá de nuevo.'
+    errorGuardar.value = 'Se guardó, pero no se pudo actualizar la lista. Recargá la página.'
   } finally {
     saving.value = false
   }
@@ -142,11 +190,13 @@ function eliminarBullet(idx: number) {
   editorBullets.value.splice(idx, 1)
 }
 
+// Los valores que admite la base (chk_bloque_tipo).
 const TIPO_OPTIONS = [
-  { value: 'datos_tecnicos', label: 'Datos técnicos' },
-  { value: 'descripcion', label: 'Descripción' },
-  { value: 'condicion', label: 'Condición' },
-  { value: 'nota', label: 'Nota' },
+  { value: 'parrafo', label: 'Párrafo' },
+  { value: 'titulo', label: 'Título' },
+  { value: 'tabla', label: 'Tabla' },
+  { value: 'imagen', label: 'Imagen' },
+  { value: 'especial', label: 'Especial' },
 ]
 
 const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
@@ -159,7 +209,7 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
 <template>
   <div class="gestor-section">
     <div class="section-header">
-      <h1 class="section-title">Textos de la oferta</h1>
+      <h1 class="section-title">Todos los textos</h1>
     </div>
 
     <div v-if="loading" class="state-msg">Cargando...</div>
@@ -183,7 +233,7 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
             :key="b.id"
             class="bloque-row"
             :class="{ 'bloque-row--active': bloqueSeleccionado?.id === b.id }"
-            @click="cargarEnEditor(b)"
+            @click="elegir(b)"
           >
             <span class="bloque-codigo">{{ b.codigo }}</span>
             <span class="bloque-nombre">{{ b.nombre }}</span>
@@ -201,7 +251,7 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
           <div class="editor-top">
             <div class="field">
               <label class="field-label">Nombre</label>
-              <input v-model="editorNombre" type="text" class="field-input" />
+              <input v-model="editorNombre" type="text" class="field-input" maxlength="200" />
             </div>
             <div class="field">
               <label class="field-label">Código</label>
@@ -216,6 +266,9 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
               </select>
             </div>
           </div>
+
+          <p v-if="bloqueSeleccionado.origen.especial === 'familia'" class="nota-bloque">Este texto se arma solo con los datos de la familia de bomba: los párrafos y viñetas que cargues acá no se imprimen.</p>
+          <p v-else-if="bloqueSeleccionado.notaVariantes" class="nota-bloque">{{ bloqueSeleccionado.notaVariantes }}</p>
 
           <!-- Párrafos -->
           <section class="editor-seccion">
@@ -260,6 +313,7 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
 
           <p v-if="errorGuardar" class="error-msg">{{ errorGuardar }}</p>
           <p v-if="guardadoOk" class="ok-msg">Guardado correctamente.</p>
+          <p v-if="avisoPlaceholders" class="nota-bloque" role="status">Atención: {{ avisoPlaceholders }}</p>
 
           <div class="editor-actions">
             <button class="btn btn--primary" :disabled="saving || !editorNombre" @click="guardar">
@@ -273,6 +327,7 @@ const NIVEL_OPTIONS: Array<{ value: 1 | 2 | 3; label: string }> = [
 </template>
 
 <style scoped>
+.nota-bloque { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: var(--font-size-sm); color: var(--color-warning); background: var(--color-warning-light); }
 .gestor-section { padding: var(--space-8); height: 100%; display: flex; flex-direction: column; }
 .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-4); }
 .section-title { font-size: var(--font-size-xl); font-weight: 700; color: var(--color-text-primary); }

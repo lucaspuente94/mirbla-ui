@@ -44,7 +44,8 @@ function alternarCodigo(codigo: string) {
 const objetivo = computed(() => {
   if (!nueva.objetivoPosicion) return ''
   if (!nueva.objetivoCodigo) return nueva.objetivoPosicion
-  return nueva.objetivoSub ? `${nueva.objetivoCodigo}.${nueva.objetivoSub}` : nueva.objetivoCodigo
+  // El id del sub-código lleva guion bajo donde el código tiene espacios.
+  return nueva.objetivoSub ? `${nueva.objetivoCodigo}.${nueva.objetivoSub.trim().replace(/ /g, '_')}` : nueva.objetivoCodigo
 })
 
 async function agregar() {

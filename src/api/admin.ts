@@ -266,6 +266,11 @@ export function apiCrearVariante(bloqueId: string, payload: Record<string, unkno
   return http.post(`/admin/catalogo/bloques/${bloqueId}/variantes`, payload)
 }
 
+/** Placeholders de esos textos que ningún dato del catálogo completa y saldrían impresos tal cual. */
+export function apiPlaceholdersDesconocidos(textos: string[]) {
+  return http.post<string[]>('/admin/catalogo/placeholders/desconocidos', textos)
+}
+
 export function apiEliminarBloque(id: string) {
   return http.delete(`/admin/catalogo/bloques/${id}`)
 }
@@ -310,11 +315,11 @@ export function apiCrearValorEje(ejeId: string, payload: Record<string, unknown>
 }
 
 export function apiActualizarValorEje(ejeId: string, valorId: string, payload: Record<string, unknown>) {
-  return http.put(`/admin/catalogo/ejes/${ejeId}/valores/${valorId}`, payload)
+  return http.put(`/admin/catalogo/ejes/${ejeId}/valores/${encodeURIComponent(valorId)}`, payload)
 }
 
 export function apiEliminarValorEje(ejeId: string, valorId: string) {
-  return http.delete(`/admin/catalogo/ejes/${ejeId}/valores/${valorId}`)
+  return http.delete(`/admin/catalogo/ejes/${ejeId}/valores/${encodeURIComponent(valorId)}`)
 }
 
 export function apiPatchOpcionSistema(id: string, payload: { etiqueta: string; textoPdf: string | null; valorNumerico: number | null }) {

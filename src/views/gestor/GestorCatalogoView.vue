@@ -14,12 +14,15 @@ import {
   apiCrearValorEje, apiActualizarValorEje, apiEliminarValorEje,
   apiGuardarTextoBloque,
   apiPatchParrafosPlantilla,
-  apiEliminarTipo, apiEliminarPlantilla, apiEliminarNodo, apiEliminarEje, apiEliminarBloque,
+  apiEliminarTipo, apiEliminarPlantilla, apiEliminarNodo,
+  apiPlaceholdersDesconocidos,
 } from '@/api/admin'
+import { mensajeDeError } from '@/api/errores'
+import { soloEnfasis } from '@/domain/htmlSeguro'
 
 // ── Tipos de datos locales ─────────────────────────────────────────────────
 
-interface Tipo { id: string; nombre: string; color: string }
+interface Tipo { id: string; tipoItemId: number; nombre: string; color: string }
 interface Plantilla {
   id: string; tipoId: string; nombre: string; descripcion?: string
   requiereBomba?: boolean; familiasPermitidas: string[]
@@ -29,15 +32,18 @@ interface Plantilla {
   mandatorio: boolean
 }
 interface Familia { id: string; nombre: string; svgKey?: string; modelos: Modelo[]; parrafoEstandar: string[]; caracteristicasFijas: string[]; motorEstandar: string }
-interface FilaDesempeno { id: number; golpesPorMinuto: number; cabezalCodigo: string; caudalMinLh: number; caudalMaxLh: number; presionMaxBar: number }
+interface FilaDesempeno { id: number; golpesPorMinuto: number; cabezalCodigo: string; cabezalDescripcion: string; caudalMinLh: number; caudalMaxLh: number; presionMaxBar: number }
 interface Modelo { id: string; familiaId: string; nombre: string; descripcion?: string; tablaDesempeno: FilaDesempeno[] }
 
-interface ValorEje { id: string; codigo: string; etiqueta: string; textoComercial: string; condicion: Record<string, string>; orden: number }
+interface ValorEje { id: string; codigo: string; codigoCorto: string | null; subCodigo: string | null; textoDraft: boolean; etiqueta: string; textoComercial: string; condicion: Record<string, string>; orden: number }
 interface EjeDetalle { id: string; nombre: string; descripcion?: string; valores: ValorEje[] }
 
-interface BulletApi { n: number; t: string }
-interface VarianteApi { id: number; condicion: Record<string, unknown>; parrafos: string[]; bullets: BulletApi[] }
-interface BloqueDetalle { id: string; titulo: string; tipoBloque: string; variantes: VarianteApi[] }
+interface BulletApi { n: number; t: string; flags?: string[] }
+interface VarianteApi {
+  id: number; condicion: Record<string, unknown>; parrafos: string[]; bullets: BulletApi[]
+  omitir?: boolean; flagAConfirmar?: boolean; flagNotaImportante?: boolean; flagDesvio?: boolean; orden?: number
+}
+interface BloqueDetalle { id: string; titulo: string; tipoBloque: string; especial: string | null; ordenSugerido: number | null; variantes: VarianteApi[] }
 
 type SelKind = 'tipo' | 'plantilla' | 'familia' | 'modelo'
 interface Sel { kind: SelKind; tipoId?: string; plantillaId?: string; familiaId?: string; modeloId?: string }
@@ -69,7 +75,7 @@ const TIPOS_INTERNOS_DE_BOMBA = ['familia-bomba', 'modelo-bomba']
 
 const tipos = computed<Tipo[]>(() => {
   const raw = ((store.arbol as any)?.tipos ?? []).filter((t: any) => !TIPOS_INTERNOS_DE_BOMBA.includes(String(t.id)))
-  return raw.map((t: any, i: number) => ({ id: String(t.id), nombre: t.nombre, color: t.color ?? COLORES[i % COLORES.length] }))
+  return raw.map((t: any, i: number) => ({ id: String(t.id), tipoItemId: t.tipoItemId, nombre: t.nombre, color: t.color ?? COLORES[i % COLORES.length] }))
 })
 
 const plantillas = computed<Plantilla[]>(() =>
@@ -98,9 +104,10 @@ const familias = computed<Familia[]>(() =>
       const descripcion = filas.length ? `${caudalMin} – ${caudalMax} l/h · hasta ${presMax} bar` : undefined
       const filasMapped: FilaDesempeno[] = filas.map((r: any) => ({
         id: r.id, golpesPorMinuto: r.golpesPorMinuto, cabezalCodigo: r.cabezalCodigo,
+        cabezalDescripcion: r.cabezalDescripcion ?? '',
         caudalMinLh: Number(r.caudalMinLh), caudalMaxLh: Number(r.caudalMaxLh), presionMaxBar: Number(r.presionMaxBar),
       }))
-      return { id: m.id, familiaId: f.id, nombre: m.id, descripcion, tablaDesempeno: filasMapped }
+      return { id: m.id, familiaId: f.id, nombre: m.nombre ?? m.id, descripcion, tablaDesempeno: filasMapped }
     }),
   }))
 )
@@ -121,7 +128,8 @@ const ejesDetalle = computed<EjeDetalle[]>(() =>
   (store.ejes as any[]).map((e: any) => ({
     id: e.id, nombre: e.nombre, descripcion: e.descripcion,
     valores: (e.valores ?? []).map((v: any): ValorEje => ({
-      id: v.id, codigo: v.codigoCorto ?? v.id, etiqueta: v.etiqueta,
+      id: v.id, codigo: v.codigoCorto ?? v.id, codigoCorto: v.codigoCorto ?? null,
+      subCodigo: v.subCodigo ?? null, textoDraft: !!v.textoDraft, etiqueta: v.etiqueta,
       textoComercial: v.textoComercial ?? '', condicion: v.condicion ?? {}, orden: v.orden ?? 0,
     })).sort((a: ValorEje, b: ValorEje) => a.orden - b.orden),
   }))
@@ -264,18 +272,22 @@ const savingParrafos = shallowRef(false)
 const parrafosOk = shallowRef(false)
 const errParrafos = shallowRef('')
 
-watch(() => activaPlantilla.value, (p) => {
-  parrafosEdit.value = [...(p?.parrafos ?? [])]
+// Por id y no por objeto: cada recarga del catálogo crea un objeto nuevo y pisaría lo que se está escribiendo.
+watch(() => activaPlantilla.value?.id, () => {
+  parrafosEdit.value = [...(activaPlantilla.value?.parrafos ?? [])]
 }, { immediate: true })
 
 async function guardarParrafosPlantilla() {
   const p = activaPlantilla.value; if (!p) return
   savingParrafos.value = true; errParrafos.value = ''; parrafosOk.value = false
   try {
-    await apiPatchParrafosPlantilla(p.id, parrafosEdit.value.filter(s => s.trim()))
+    const parrafos = parrafosEdit.value.filter(s => s.trim())
+    await apiPatchParrafosPlantilla(p.id, parrafos)
+    parrafosEdit.value = parrafos
     await recargarYResel(() => selPlantilla(p.id))
+    await avisarPlaceholders(parrafos)
     parrafosOk.value = true; setTimeout(() => { parrafosOk.value = false }, 2000)
-  } catch { errParrafos.value = 'No se pudo guardar.' }
+  } catch (e) { errParrafos.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { savingParrafos.value = false }
 }
 
@@ -286,6 +298,7 @@ const nuevoModeloFamiliaId = ref('')
 
 function resetEdit() {
   saving.value = false; guardadoOk.value = false; errGuardado.value = ''
+  errEliminar.value = ''; avisoPlaceholders.value = ''
   modoEdicion.value = null; editForm.value = {}
   showNuevoEje.value = false; showNuevoBloque.value = false
   nuevoEjeNombre.value = ''; nuevoBloqueNombre.value = ''
@@ -304,15 +317,16 @@ function initRich(key: string, html: string) {
   nextTick(() => { if (richRefs[key]) richRefs[key]!.innerHTML = html })
 }
 
-function htmlToLines(html: string): string[] {
+function htmlToLines(html: string, conservarSangria = false): string[] {
   return html
     .replace(/<div>/gi, '\n').replace(/<\/div>/gi, '')
     .replace(/<p>/gi, '\n').replace(/<\/p>/gi, '')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/&nbsp;/g, ' ')
     .split('\n')
-    .map(l => l.replace(/<(?!\/?(?:b|strong|em|i)\b)[^>]+>/gi, '').trim())
-    .filter(Boolean)
+    .map(l => soloEnfasis(l.replace(/<(?!\/?(?:b|strong|em|i)\b)[^>]+>/gi, '')))
+    .map(l => conservarSangria ? l.trimEnd() : l.trim())
+    .filter(l => l.trim())
 }
 
 function initNodoSchema(nodoId: string) {
@@ -375,15 +389,20 @@ async function guardar(fn: () => Promise<unknown>, postFn?: () => void) {
     if (postFn) await recargarYResel(postFn)
     else await recargar()
     modoEdicion.value = null
-  } catch { errGuardado.value = 'No se pudo guardar.' }
+  } catch (e) { errGuardado.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { saving.value = false }
+}
+
+/** Las plantillas conocen su categoría por nombre interno; el servidor la pide por número. */
+function tipoItemIdDe(tipoId: string): number | undefined {
+  return tipoPorId(tipoId)?.tipoItemId
 }
 
 // Tipo
 async function guardarTipo() {
   const t = activoTipo.value; if (!t) return
   const prevId = t.id
-  await guardar(() => apiActualizarTipo(Number(t.id), { nombre: editForm.value.nombre }), () => selTipo(prevId))
+  await guardar(() => apiActualizarTipo(t.tipoItemId, { nombre: editForm.value.nombre }), () => selTipo(prevId))
 }
 async function crearTipo() {
   await guardar(() => apiCrearTipo({ nombre: editForm.value.nombre }))
@@ -393,16 +412,16 @@ async function crearTipo() {
 async function guardarPlantilla() {
   const p = activaPlantilla.value; if (!p) return
   const prevId = p.id
-  await guardar(() => apiActualizarPlantilla(p.id, { id: p.id, tipoItemId: Number(p.tipoId), nombre: editForm.value.nombre, descripcion: editForm.value.descripcion || undefined }), () => selPlantilla(prevId))
+  await guardar(() => apiActualizarPlantilla(p.id, { id: p.id, tipoItemId: tipoItemIdDe(p.tipoId), nombre: editForm.value.nombre, descripcion: editForm.value.descripcion || undefined }), () => selPlantilla(prevId))
 }
 async function crearPlantilla() {
-  await guardar(() => apiCrearPlantilla({ id: editForm.value.id, tipoItemId: Number(nuevaPlantillaTipoId.value), nombre: editForm.value.nombre, descripcion: editForm.value.descripcion || undefined }))
+  await guardar(() => apiCrearPlantilla({ id: editForm.value.id, tipoItemId: tipoItemIdDe(nuevaPlantillaTipoId.value), nombre: editForm.value.nombre, descripcion: editForm.value.descripcion || undefined }))
 }
 async function toggleMandatorio() {
   const p = activaPlantilla.value; if (!p) return
   const prevId = p.id
   await guardar(
-    () => apiActualizarPlantilla(p.id, { id: p.id, tipoItemId: Number(p.tipoId), nombre: p.nombre, descripcion: p.descripcion || undefined, mandatorio: !p.mandatorio }),
+    () => apiActualizarPlantilla(p.id, { id: p.id, tipoItemId: tipoItemIdDe(p.tipoId), nombre: p.nombre, descripcion: p.descripcion || undefined, mandatorio: !p.mandatorio }),
     () => selPlantilla(prevId)
   )
 }
@@ -456,6 +475,8 @@ const nuevoEjeNombre = ref('')
 const nuevoEjeOpciones = ref<Array<{campo: string, valor: string}>>([{ campo: '', valor: '' }])
 const showNuevoBloque = ref(false)
 const nuevoBloqueNombre = ref('')
+const ejeExistenteId = ref('')
+const bloqueExistenteId = ref('')
 
 const ejesDisponibles = computed(() => {
   const p = activaPlantilla.value
@@ -491,8 +512,9 @@ const bloquesEnPlantillaDetalle = computed<BloqueDetalle[]>(() => {
     if (!b) return null
     return {
       id: b.id, titulo: b.titulo ?? id, tipoBloque: b.tipoBloque ?? 'parrafo',
+      especial: b.especial ?? null, ordenSugerido: b.ordenSugerido ?? null,
       variantes: (b.variantes ?? []).map((v: any): VarianteApi => ({
-        id: v.id, condicion: v.condicion ?? {}, parrafos: v.parrafos ?? [], bullets: v.bullets ?? [],
+        ...v, condicion: v.condicion ?? {}, parrafos: v.parrafos ?? [], bullets: v.bullets ?? [],
       })),
     }
   }).filter(Boolean) as BloqueDetalle[]
@@ -503,16 +525,26 @@ function varianteDefault(b: BloqueDetalle): VarianteApi | null {
   return b.variantes.find(v => !v.condicion || Object.keys(v.condicion).length === 0) ?? b.variantes[0]
 }
 
+const SANGRIA_POR_NIVEL = ['', '  ', '    ']
+
 function bulletsATexto(bullets: BulletApi[]): string {
-  return bullets.map(bul => (bul.n >= 2 ? '  • ' : '• ') + bul.t).join('\n')
+  return bullets.map(bul => `${SANGRIA_POR_NIVEL[Math.min(bul.n, 3) - 1]}• ${bul.t}`).join('\n')
 }
 
-function textoBullets(texto: string): BulletApi[] {
-  return texto.split('\n').filter(l => l.trim()).map(l => {
-    const isLevel2 = /^\s{2,}•/.test(l)
-    const text = l.replace(/^\s*•\s*/, '').replace(/\s*$/, '')
-    return { n: isLevel2 ? 2 : 1, t: text || l.trim() }
-  })
+/** Las líneas con • son viñetas (la sangría da el nivel); el resto, párrafos. Las marcas de cada viñeta se conservan por su texto. */
+function contenidoDeLineas(lineas: string[], originales: BulletApi[]): { parrafos: string[]; bullets: BulletApi[] } {
+  const parrafos: string[] = []
+  const bullets: BulletApi[] = []
+  for (const linea of lineas) {
+    const vineta = linea.match(/^(\s*)•\s*(.*)$/)
+    if (!vineta) { parrafos.push(linea.trim()); continue }
+    const t = vineta[2].trim()
+    if (!t) continue
+    const n = vineta[1].length >= 4 ? 3 : vineta[1].length >= 2 ? 2 : 1
+    const flags = originales.find((o) => o.t === t)?.flags
+    bullets.push(flags ? { n, t, flags } : { n, t })
+  }
+  return { parrafos, bullets }
 }
 
 const editandoBloque = ref<BloqueDetalle | null>(null)
@@ -525,7 +557,7 @@ function abrirEditBloque(b: BloqueDetalle) {
   const v = varianteDefault(b)
   let contenidoHtml = ''
   if (v) {
-    const lines = [...bulletsATexto(v.bullets).split('\n'), ...v.parrafos]
+    const lines = [...v.parrafos, ...bulletsATexto(v.bullets).split('\n')]
     contenidoHtml = lines.filter(Boolean).join('<br>')
   }
   editBloqueForm.value = { titulo: b.titulo, contenido: contenidoHtml }
@@ -538,11 +570,13 @@ async function guardarBloque() {
   const selSnap = sel.value
   savingBloque.value = true; errBloque.value = ''
   try {
-    const bullets = textoBullets(htmlToLines(editBloqueForm.value.contenido).join('\n'))
-    await apiGuardarTextoBloque(b, { titulo: editBloqueForm.value.titulo, parrafos: [], bullets })
+    const contenido = contenidoDeLineas(
+      htmlToLines(editBloqueForm.value.contenido, true), varianteDefault(b)?.bullets ?? [])
+    await apiGuardarTextoBloque(b, { titulo: editBloqueForm.value.titulo, ...contenido })
     editandoBloque.value = null
     await recargarYResel(() => { sel.value = selSnap })
-  } catch { errBloque.value = 'No se pudo guardar.' }
+    await avisarPlaceholders([...contenido.parrafos, ...contenido.bullets.map((bul) => bul.t)])
+  } catch (e) { errBloque.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { savingBloque.value = false }
 }
 
@@ -558,23 +592,32 @@ async function crearYAsociarEje() {
   const pid = p.id
   const nombre = nuevoEjeNombre.value.trim()
   const id = nombreAEjeId(nombre)
+  const opcValidas = nuevoEjeOpciones.value.filter(o => o.campo.trim())
+  if (new Set(opcValidas.map((o) => idDeValor(id, o.campo))).size < opcValidas.length) {
+    errGuardado.value = 'Hay dos valores con el mismo nombre.'
+    return
+  }
   saving.value = true; errGuardado.value = ''
   try {
     await apiCrearEje({ id, nombre })
     await apiAgregarEjeAPlantilla(pid, id)
-    const opcValidas = nuevoEjeOpciones.value.filter(o => o.campo.trim())
     for (let i = 0; i < opcValidas.length; i++) {
       await apiCrearValorEje(id, {
-        id: nombreAEjeId(opcValidas[i].campo).slice(0, 100),
+        id: idDeValor(id, opcValidas[i].campo),
         codigoCorto: campoACodigo(opcValidas[i].campo),
         etiqueta: opcValidas[i].campo,
-        textoComercial: opcValidas[i].valor || undefined,
+        textoComercial: soloEnfasis(opcValidas[i].valor) || undefined,
         orden: i,
       })
     }
     nuevoEjeNombre.value = ''; nuevoEjeOpciones.value = [{ campo: '', valor: '' }]; showNuevoEje.value = false
     await recargarYResel(() => selPlantilla(pid))
-  } catch { errGuardado.value = 'No se pudo crear el eje.' }
+    await avisarPlaceholders(opcValidas.map((o) => o.valor))
+  } catch (e) {
+    // Son varios pedidos: si uno falla, lo anterior ya quedó guardado y hay que mostrarlo.
+    await recargarYResel(() => selPlantilla(pid))
+    errGuardado.value = mensajeDeError(e, 'No se pudo crear la opción.')
+  }
   finally { saving.value = false }
 }
 
@@ -589,7 +632,7 @@ async function crearYAsociarBloque() {
     await apiAgregarBloqueAPlantilla(pid, id)
     nuevoBloqueNombre.value = ''; showNuevoBloque.value = false
     await recargarYResel(() => selPlantilla(pid))
-  } catch { errGuardado.value = 'No se pudo crear el bloque.' }
+  } catch (e) { errGuardado.value = mensajeDeError(e, 'No se pudo crear el texto.') }
   finally { saving.value = false }
 }
 
@@ -600,9 +643,9 @@ async function asociarEje(op: 'add' | 'rm', ejeId: string) {
   try {
     if (op === 'add') await apiAgregarEjeAPlantilla(pid, ejeId)
     else await apiQuitarEjeAPlantilla(pid, ejeId)
-    nuevoEjeNombre.value = ''; showNuevoEje.value = false
+    nuevoEjeNombre.value = ''; ejeExistenteId.value = ''; showNuevoEje.value = false
     await recargarYResel(() => selPlantilla(pid))
-  } catch { errGuardado.value = 'No se pudo guardar.' }
+  } catch (e) { errGuardado.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { saving.value = false }
 }
 
@@ -613,9 +656,9 @@ async function asociarBloque(op: 'add' | 'rm', bloqueId: string) {
   try {
     if (op === 'add') await apiAgregarBloqueAPlantilla(pid, bloqueId)
     else await apiQuitarBloqueAPlantilla(pid, bloqueId)
-    nuevoBloqueNombre.value = ''; showNuevoBloque.value = false
+    nuevoBloqueNombre.value = ''; bloqueExistenteId.value = ''; showNuevoBloque.value = false
     await recargarYResel(() => selPlantilla(pid))
-  } catch { errGuardado.value = 'No se pudo guardar.' }
+  } catch (e) { errGuardado.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { saving.value = false }
 }
 
@@ -638,7 +681,7 @@ async function gestionarFamPermitida(op: 'add' | 'rm', famId: string) {
     else await apiQuitarFamiliaAPlantilla(pid, famId)
     nuevaFamPermitidaId.value = ''; showNuevaFamPermitida.value = false
     await recargarYResel(() => selPlantilla(pid))
-  } catch { errGuardado.value = 'No se pudo guardar.' }
+  } catch (e) { errGuardado.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { saving.value = false }
 }
 
@@ -650,6 +693,11 @@ const showNuevoValorParaEje = ref<string | null>(null)
 const nuevoValorForm = ref({ campo: '', valor: '' })
 const errValor = shallowRef('')
 const savingValor = shallowRef(false)
+
+// El motor de la oferta busca cada valor como "opción:valor".
+function idDeValor(ejeId: string, campo: string): string {
+  return `${ejeId}:${nombreAEjeId(campo)}`.slice(0, 100)
+}
 
 function campoACodigo(campo: string): string {
   const pre = campo.split(/\s*[-–·:]\s*/)[0].trim()
@@ -670,21 +718,29 @@ async function guardarValor(ejeId: string) {
   const selSnap = sel.value
   savingValor.value = true; errValor.value = ''
   try {
-    const condicion: Record<string, string> = {}
+    // El formulario muestra solo la primera condición: las demás viajan como estaban.
+    const [primera, ...otras] = Object.entries(v.condicion ?? {})
+    const condicion: Record<string, string> = Object.fromEntries(otras)
     if (editValorForm.value.condicionEje.trim() && editValorForm.value.condicionValor.trim()) {
       condicion[editValorForm.value.condicionEje.trim()] = editValorForm.value.condicionValor.trim()
+    } else if (primera && otras.length) {
+      condicion[primera[0]] = primera[1]
     }
+    const textoComercial = soloEnfasis(editValorForm.value.valor)
     await apiActualizarValorEje(ejeId, v.id, {
       id: v.id,
-      codigoCorto: campoACodigo(editValorForm.value.campo),
+      codigoCorto: v.codigoCorto ?? campoACodigo(editValorForm.value.campo),
+      subCodigo: v.subCodigo,
+      textoDraft: v.textoDraft,
       etiqueta: editValorForm.value.campo,
-      textoComercial: editValorForm.value.valor || undefined,
+      textoComercial: textoComercial || undefined,
       condicion,
       orden: v.orden,
     })
     editandoValor.value = null
     await recargarYResel(() => { sel.value = selSnap })
-  } catch { errValor.value = 'No se pudo guardar.' }
+    await avisarPlaceholders([textoComercial])
+  } catch (e) { errValor.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { savingValor.value = false }
 }
 
@@ -694,7 +750,7 @@ async function eliminarValor(ejeId: string, v: ValorEje) {
   try {
     await apiEliminarValorEje(ejeId, v.id)
     await recargarYResel(() => { sel.value = selSnap })
-  } catch { errValor.value = 'No se pudo eliminar.' }
+  } catch (e) { errValor.value = mensajeDeError(e, 'No se pudo eliminar.') }
   finally { savingValor.value = false }
 }
 
@@ -703,17 +759,19 @@ async function agregarValor(ejeId: string, totalActual: number) {
   const selSnap = sel.value
   savingValor.value = true; errValor.value = ''
   try {
+    const textoComercial = soloEnfasis(nuevoValorForm.value.valor)
     await apiCrearValorEje(ejeId, {
-      id: nombreAEjeId(nuevoValorForm.value.campo).slice(0, 100),
+      id: idDeValor(ejeId, nuevoValorForm.value.campo),
       codigoCorto: campoACodigo(nuevoValorForm.value.campo),
       etiqueta: nuevoValorForm.value.campo,
-      textoComercial: nuevoValorForm.value.valor || undefined,
+      textoComercial: textoComercial || undefined,
       orden: totalActual,
     })
+    await avisarPlaceholders([textoComercial])
     nuevoValorForm.value = { campo: '', valor: '' }
     showNuevoValorParaEje.value = null
     await recargarYResel(() => { sel.value = selSnap })
-  } catch { errValor.value = 'No se pudo agregar.' }
+  } catch (e) { errValor.value = mensajeDeError(e, 'No se pudo agregar.') }
   finally { savingValor.value = false }
 }
 
@@ -737,15 +795,25 @@ function insertarNegrita() {
 // ── Tabla de desempeño ─────────────────────────────────────────────────────
 
 const editandoFila = ref<FilaDesempeno | null>(null)
-const editFilaForm = ref({ golpesPorMinuto: 0, cabezalCodigo: '', caudalMinLh: 0, caudalMaxLh: 0, presionMaxBar: 0 })
+const editFilaForm = ref({ golpesPorMinuto: 0, cabezalCodigo: '', cabezalDescripcion: '', caudalMinLh: 0, caudalMaxLh: 0, presionMaxBar: 0 })
 const showNuevaFila = ref(false)
-const nuevaFilaForm = ref({ golpesPorMinuto: '', cabezalCodigo: '', caudalMinLh: '', caudalMaxLh: '', presionMaxBar: '' })
+const FILA_VACIA = { golpesPorMinuto: '', cabezalCodigo: '', cabezalDescripcion: '', caudalMinLh: '', caudalMaxLh: '', presionMaxBar: '' }
+const nuevaFilaForm = ref({ ...FILA_VACIA })
+
+/** Devuelve el motivo por el que la fila no se puede guardar, o '' si está bien. */
+function problemaDeFila(f: { golpesPorMinuto: unknown; cabezalCodigo: string; caudalMinLh: unknown; caudalMaxLh: unknown; presionMaxBar: unknown }): string {
+  const [golpes, qMin, qMax, presion] = [f.golpesPorMinuto, f.caudalMinLh, f.caudalMaxLh, f.presionMaxBar].map((n) => (n === '' ? NaN : Number(n)))
+  if (!f.cabezalCodigo.trim()) return 'Falta el cabezal.'
+  if (![golpes, qMin, qMax, presion].every((n) => n > 0)) return 'Golpes, caudales y presión tienen que ser números mayores a cero.'
+  if (qMin > qMax) return 'El caudal mínimo no puede superar al máximo.'
+  return ''
+}
 const errFila = shallowRef('')
 const savingFila = shallowRef(false)
 
 function abrirEditFila(fila: FilaDesempeno) {
   editandoFila.value = fila
-  editFilaForm.value = { golpesPorMinuto: fila.golpesPorMinuto, cabezalCodigo: fila.cabezalCodigo, caudalMinLh: fila.caudalMinLh, caudalMaxLh: fila.caudalMaxLh, presionMaxBar: fila.presionMaxBar }
+  editFilaForm.value = { golpesPorMinuto: fila.golpesPorMinuto, cabezalCodigo: fila.cabezalCodigo, cabezalDescripcion: fila.cabezalDescripcion, caudalMinLh: fila.caudalMinLh, caudalMaxLh: fila.caudalMaxLh, presionMaxBar: fila.presionMaxBar }
   errFila.value = ''
 }
 
@@ -753,18 +821,21 @@ async function guardarFila() {
   const m = activoModelo.value; const f = editandoFila.value
   if (!m || !f) return
   const fid = m.familiaId; const mid = m.id
-  savingFila.value = true; errFila.value = ''
+  errFila.value = problemaDeFila(editFilaForm.value)
+  if (errFila.value) return
+  savingFila.value = true
   try {
     await apiActualizarFilaDesempeno(m.id, f.id, {
       golpesPorMinuto: Number(editFilaForm.value.golpesPorMinuto),
       cabezalCodigo: editFilaForm.value.cabezalCodigo,
+      cabezalDescripcion: editFilaForm.value.cabezalDescripcion,
       caudalMinLh: Number(editFilaForm.value.caudalMinLh),
       caudalMaxLh: Number(editFilaForm.value.caudalMaxLh),
       presionMaxBar: Number(editFilaForm.value.presionMaxBar),
     })
     editandoFila.value = null
     await recargarYResel(() => selModelo(fid, mid))
-  } catch { errFila.value = 'No se pudo guardar.' }
+  } catch (e) { errFila.value = mensajeDeError(e, 'No se pudo guardar.') }
   finally { savingFila.value = false }
 }
 
@@ -775,71 +846,70 @@ async function eliminarFila(fila: FilaDesempeno) {
   try {
     await apiEliminarFilaDesempeno(m.id, fila.id)
     await recargarYResel(() => selModelo(fid, mid))
-  } catch { errFila.value = 'No se pudo eliminar.' }
+  } catch (e) { errFila.value = mensajeDeError(e, 'No se pudo eliminar.') }
   finally { savingFila.value = false }
 }
 
 async function agregarFila() {
   const m = activoModelo.value; if (!m) return
   const fid = m.familiaId; const mid = m.id
-  savingFila.value = true; errFila.value = ''
+  errFila.value = problemaDeFila(nuevaFilaForm.value)
+  if (errFila.value) return
+  savingFila.value = true
   try {
     await apiCrearFilaDesempeno(m.id, {
       golpesPorMinuto: Number(nuevaFilaForm.value.golpesPorMinuto),
       cabezalCodigo: nuevaFilaForm.value.cabezalCodigo,
+      cabezalDescripcion: nuevaFilaForm.value.cabezalDescripcion,
       caudalMinLh: Number(nuevaFilaForm.value.caudalMinLh),
       caudalMaxLh: Number(nuevaFilaForm.value.caudalMaxLh),
       presionMaxBar: Number(nuevaFilaForm.value.presionMaxBar),
     })
-    nuevaFilaForm.value = { golpesPorMinuto: '', cabezalCodigo: '', caudalMinLh: '', caudalMaxLh: '', presionMaxBar: '' }
+    nuevaFilaForm.value = { ...FILA_VACIA }
     showNuevaFila.value = false
     await recargarYResel(() => selModelo(fid, mid))
-  } catch { errFila.value = 'No se pudo agregar.' }
+  } catch (e) { errFila.value = mensajeDeError(e, 'No se pudo agregar.') }
   finally { savingFila.value = false }
 }
 
 // ── Eliminar entidades completas ──────────────────────────────────────────
 
-async function eliminarTipo(tipo: Tipo) {
-  saving.value = true
-  try { await apiEliminarTipo(Number(tipo.id)); await recargarYResel(() => { sel.value = null }) }
-  catch { errGuardado.value = 'No se pudo eliminar.' }
+// El botón Eliminar está en la cabecera, fuera de las tarjetas de edición: su error se muestra aparte.
+const errEliminar = shallowRef('')
+
+async function eliminar(accion: () => Promise<unknown>) {
+  saving.value = true; errEliminar.value = ''
+  try { await accion(); await recargarYResel(() => { sel.value = null }) }
+  catch (e) { errEliminar.value = mensajeDeError(e, 'No se pudo eliminar.') }
   finally { saving.value = false }
 }
 
-async function eliminarPlantilla(p: Plantilla) {
-  saving.value = true
-  try { await apiEliminarPlantilla(p.id); await recargarYResel(() => { sel.value = null }) }
-  catch { errGuardado.value = 'No se pudo eliminar.' }
-  finally { saving.value = false }
-}
+const eliminarTipo = (tipo: Tipo) => eliminar(() => apiEliminarTipo(tipo.tipoItemId))
+const eliminarPlantilla = (p: Plantilla) => eliminar(() => apiEliminarPlantilla(p.id))
+const eliminarNodo = (nodoId: string) => eliminar(() => apiEliminarNodo(nodoId))
 
-async function eliminarNodo(nodoId: string) {
-  saving.value = true
-  try { await apiEliminarNodo(nodoId); await recargarYResel(() => { sel.value = null }) }
-  catch { errGuardado.value = 'No se pudo eliminar.' }
-  finally { saving.value = false }
-}
+// ── Aviso de placeholders ─────────────────────────────────────────────────
 
-async function eliminarEje(ejeId: string) {
-  saving.value = true
-  try { await apiEliminarEje(ejeId); await recargarYResel(() => { if (sel.value?.kind === 'plantilla') selPlantilla((sel.value as { plantillaId: string }).plantillaId) }) }
-  catch { errGuardado.value = 'No se pudo eliminar.' }
-  finally { saving.value = false }
-}
+const avisoPlaceholders = shallowRef('')
 
-async function eliminarBloque(bloqueId: string, titulo: string) {
-  saving.value = true
-  try { await apiEliminarBloque(bloqueId); await recargarYResel(() => { if (sel.value?.kind === 'plantilla') selPlantilla((sel.value as { plantillaId: string }).plantillaId) }) }
-  catch { errGuardado.value = 'No se pudo eliminar.' }
-  finally { saving.value = false }
+/** Un {dato} mal escrito no da error: sale impreso así en la oferta. Se avisa después de guardar. */
+async function avisarPlaceholders(textos: Array<string | undefined>) {
+  const conLlaves = textos.filter((t): t is string => !!t && t.includes('{'))
+  avisoPlaceholders.value = ''
+  if (!conLlaves.length) return
+  try {
+    const { data } = await apiPlaceholdersDesconocidos(conLlaves)
+    if (data.length) {
+      avisoPlaceholders.value = `Se guardó, pero ${data.join(', ')} no coincide con ningún dato del catálogo y va a salir impreso tal cual en la oferta.`
+    }
+  } catch { /* el aviso es una ayuda: si falla, el texto ya quedó guardado */ }
 }
 
 // ── Modal de confirmación de eliminación ──────────────────────────────────
-const confirmModal = ref<{ mensaje: string; accion: () => void } | null>(null)
+const confirmModal = ref<{ mensaje: string; accion: () => void; etiqueta: string } | null>(null)
 
-function pedirConfirmacion(mensaje: string, accion: () => void) {
-  confirmModal.value = { mensaje, accion }
+function pedirConfirmacion(mensaje: string, accion: () => void, etiqueta = 'Eliminar') {
+  confirmModal.value = { mensaje, accion, etiqueta }
 }
 
 function confirmarEliminar() {
@@ -858,7 +928,7 @@ function confirmarEliminar() {
           <p class="confirm-msg">{{ confirmModal.mensaje }}</p>
           <div class="confirm-btns">
             <button class="btn btn--ghost" @click="confirmModal = null">Cancelar</button>
-            <button class="btn btn--danger-solid" @click="confirmarEliminar">Eliminar</button>
+            <button class="btn btn--danger-solid" @click="confirmarEliminar">{{ confirmModal.etiqueta }}</button>
           </div>
         </div>
       </div>
@@ -951,6 +1021,9 @@ function confirmarEliminar() {
     <!-- ── PANEL DERECHO: Detalle / Edición ───────────────────────────── -->
     <main class="cat-detail">
 
+      <p v-if="errEliminar" class="aviso aviso--error" role="alert">{{ errEliminar }}</p>
+      <p v-if="avisoPlaceholders" class="aviso aviso--atencion" role="status">{{ avisoPlaceholders }}</p>
+
       <!-- Sin selección -->
       <div v-if="!sel && !modoEdicion" class="detail-vacio">
         <svg viewBox="0 0 48 48" fill="none" class="vacio-icon"><rect x="6" y="8" width="36" height="32" rx="4" stroke="currentColor" stroke-width="2"/><path d="M14 18h20M14 24h20M14 30h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -1002,7 +1075,7 @@ function confirmarEliminar() {
           <div class="field"><label class="field-label">ID / Código</label><input v-model="editForm.id" type="text" class="field-input field-input--mono" placeholder="Ej.: FA-6" /></div>
           <div class="field"><label class="field-label">Nombre</label><input v-model="editForm.nombre" type="text" class="field-input" /></div>
           <div class="form-actions">
-            <button class="btn btn--primary" :disabled="!editForm.id || saving" @click="crearModelo">Crear</button>
+            <button class="btn btn--primary" :disabled="!editForm.id || !editForm.nombre || saving" @click="crearModelo">Crear</button>
             <button class="btn btn--ghost" @click="modoEdicion = null">Cancelar</button>
             <span v-if="guardadoOk" class="ok-msg">✓ Creado</span>
             <span v-if="errGuardado" class="err-msg">{{ errGuardado }}</span>
@@ -1019,7 +1092,7 @@ function confirmarEliminar() {
           </div>
           <div style="display:flex;gap:8px">
             <button class="btn btn--ghost btn--sm" @click="abrirEdicion('tipo', { nombre: activoTipo.nombre })">Editar</button>
-            <button class="btn btn--ghost btn--sm btn--danger" @click="pedirConfirmacion(`¿Eliminar el tipo «${activoTipo.nombre}»? Se eliminarán también sus plantillas.`, () => eliminarTipo(activoTipo!))">Eliminar</button>
+            <button class="btn btn--ghost btn--sm btn--danger" @click="pedirConfirmacion(`¿Eliminar la categoría «${activoTipo.nombre}»? Solo se puede si no tiene productos.`, () => eliminarTipo(activoTipo!))">Eliminar</button>
           </div>
         </div>
 
@@ -1125,6 +1198,13 @@ function confirmarEliminar() {
           </div>
           <Transition name="slide">
             <div v-if="showNuevoEje" class="nuevo-eje-form">
+              <div v-if="ejesDisponibles.length" class="inline-form">
+                <select v-model="ejeExistenteId" class="field-input" aria-label="Opción existente">
+                  <option value="">Usar una opción que ya existe…</option>
+                  <option v-for="e in ejesDisponibles" :key="e.id" :value="e.id">{{ e.nombre }}</option>
+                </select>
+                <button class="btn btn--primary btn--sm" :disabled="!ejeExistenteId || saving" @click="asociarEje('add', ejeExistenteId)">Agregar</button>
+              </div>
               <div class="field">
                 <label class="field-label">Nombre de la opción</label>
                 <input v-model="nuevoEjeNombre" type="text" class="field-input" placeholder="Ej.: Material de accesorio" />
@@ -1163,7 +1243,7 @@ function confirmarEliminar() {
                   <span v-if="otrosQueUsan('ejes', eje.id)" class="compartido">También en: {{ otrosQueUsan('ejes', eje.id) }}</span>
                 </div>
                 <div style="display:flex;gap:4px">
-                  <button class="btn btn--ghost btn--xs btn--danger" :disabled="saving" @click="pedirConfirmacion(`¿Eliminar la opción «${eje.nombre}» del catálogo? Se quitará de todos los productos.`, () => eliminarEje(eje.id))">Eliminar</button>
+                  <button class="btn btn--ghost btn--xs btn--danger" :disabled="saving" @click="pedirConfirmacion(`¿Quitar la opción «${eje.nombre}» de este producto? Sigue disponible para agregarla de nuevo o usarla en otros.`, () => asociarEje('rm', eje.id), 'Quitar')">Quitar</button>
                 </div>
               </div>
 
@@ -1179,12 +1259,12 @@ function confirmarEliminar() {
                         <button class="btn-icon-sm" title="Editar" @click="abrirEditValor(v)">
                           <svg viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-9 9H2v-3L11 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
                         </button>
-                        <button class="btn-icon-sm btn-icon-sm--danger" title="Eliminar" :disabled="savingValor" @click="pedirConfirmacion(`¿Eliminar el valor «${v.etiqueta}»? Esta acción no se puede deshacer.`, () => eliminarValor(eje.id, v))">
+                        <button class="btn-icon-sm btn-icon-sm--danger" title="Eliminar" :disabled="savingValor" @click="pedirConfirmacion(`¿Eliminar el valor «${v.etiqueta}»? Deja de ofrecerse en las cotizaciones nuevas.`, () => eliminarValor(eje.id, v))">
                           <svg viewBox="0 0 16 16" fill="none"><path d="M3 5h10M6 5V3h4v2M6 8v5M10 8v5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
                         </button>
                       </div>
                     </div>
-                    <p v-if="v.textoComercial" class="valor-texto" v-html="v.textoComercial"></p>
+                    <p v-if="v.textoComercial" class="valor-texto" v-html="soloEnfasis(v.textoComercial)"></p>
                     <p v-else class="valor-texto valor-texto--vacio">Sin texto comercial</p>
                   </div>
                   <!-- modo edición -->
@@ -1261,6 +1341,14 @@ function confirmarEliminar() {
           </div>
           <Transition name="slide">
             <div v-if="showNuevoBloque" class="inline-form">
+              <template v-if="bloquesDisponibles.length">
+                <select v-model="bloqueExistenteId" class="field-input" aria-label="Texto existente">
+                  <option value="">Usar un texto que ya existe…</option>
+                  <option v-for="b in bloquesDisponibles" :key="b.id" :value="b.id">{{ b.titulo }}</option>
+                </select>
+                <button class="btn btn--primary btn--sm" :disabled="!bloqueExistenteId || saving" @click="asociarBloque('add', bloqueExistenteId)">Agregar</button>
+                <span class="inline-form-o">o uno nuevo:</span>
+              </template>
               <input v-model="nuevoBloqueNombre" type="text" class="field-input" placeholder="Título del texto (ej.: Garantía)" @keyup.enter="crearYAsociarBloque" />
               <button class="btn btn--primary btn--sm" :disabled="!nuevoBloqueNombre.trim() || saving" @click="crearYAsociarBloque">Crear y agregar</button>
               <button class="btn btn--ghost btn--sm" @click="showNuevoBloque = false">✕</button>
@@ -1277,14 +1365,14 @@ function confirmarEliminar() {
                   </div>
                   <div style="display:flex; gap:4px">
                     <button class="btn btn--ghost btn--xs" :disabled="saving" @click="abrirEditBloque(b)">Editar</button>
-                    <button class="btn btn--ghost btn--xs btn--danger" :disabled="saving" @click="pedirConfirmacion(`¿Eliminar el bloque «${b.titulo ?? b.id}» del catálogo?`, () => eliminarBloque(b.id, b.titulo ?? b.id))">Eliminar</button>
+                    <button class="btn btn--ghost btn--xs btn--danger" :disabled="saving" @click="pedirConfirmacion(`¿Quitar el texto «${b.titulo ?? b.id}» de este producto? Sigue disponible para agregarlo de nuevo o usarlo en otros.`, () => asociarBloque('rm', b.id), 'Quitar')">Quitar</button>
                   </div>
                 </div>
                 <div v-if="varianteDefault(b)" class="eje-card .valores-list" style="padding: var(--space-2) var(--space-3)">
-                  <ul v-if="varianteDefault(b)!.bullets.length" class="bloque-bullets">
-                    <li v-for="(bul, i) in varianteDefault(b)!.bullets" :key="i" :class="{ 'bul-n2': bul.n >= 2 }" v-html="bul.t"></li>
-                  </ul>
                   <p v-for="(par, i) in varianteDefault(b)!.parrafos" :key="i" class="bloque-parrafo">{{ par }}</p>
+                  <ul v-if="varianteDefault(b)!.bullets.length" class="bloque-bullets">
+                    <li v-for="(bul, i) in varianteDefault(b)!.bullets" :key="i" :class="{ 'bul-n2': bul.n >= 2 }" v-html="soloEnfasis(bul.t)"></li>
+                  </ul>
                   <p v-if="!varianteDefault(b)!.bullets.length && !varianteDefault(b)!.parrafos.length" class="valor-texto valor-texto--vacio">Sin contenido</p>
                 </div>
                 <p v-else class="detail-vacio-inline" style="padding: var(--space-2) var(--space-3)">Sin contenido — usá Editar para agregar texto.</p>
@@ -1298,7 +1386,7 @@ function confirmarEliminar() {
                     <input v-model="editBloqueForm.titulo" type="text" class="field-input" />
                   </div>
                   <div class="field">
-                    <label class="field-label">Contenido (una línea por ítem; empezá con 2 espacios para sub-ítem)</label>
+                    <label class="field-label">Contenido (una línea por párrafo; usá «• Viñeta» y «↳ Sub» para las viñetas)</label>
                     <div class="textarea-wrapper">
                       <div class="textarea-toolbar">
                         <button class="btn-vineta" @mousedown.prevent="insertarVineta(1)">• Viñeta</button>
@@ -1332,7 +1420,7 @@ function confirmarEliminar() {
           </div>
           <div style="display:flex;gap:8px">
             <button class="btn btn--ghost btn--sm" @click="abrirEdicion('familia', { nombre: activaFamilia.nombre })">Editar</button>
-            <button class="btn btn--ghost btn--sm btn--danger" @click="pedirConfirmacion(`¿Eliminar la familia «${activaFamilia.nombre}»? Se eliminarán todos sus modelos.`, () => eliminarNodo(activaFamilia!.id))">Eliminar</button>
+            <button class="btn btn--ghost btn--sm btn--danger" @click="pedirConfirmacion(`¿Eliminar la familia «${activaFamilia.nombre}»? Solo se puede si no tiene modelos ni está en cotizaciones.`, () => eliminarNodo(activaFamilia!.id))">Eliminar</button>
           </div>
         </div>
 
@@ -1376,17 +1464,17 @@ function confirmarEliminar() {
           <h3 class="detail-section-title">Textos generales</h3>
           <div v-if="activaFamilia.parrafoEstandar.length" class="textos-generales-bloque">
             <div class="textos-generales-label">Descripción</div>
-            <p v-for="(par, i) in activaFamilia.parrafoEstandar" :key="i" class="bloque-parrafo" v-html="par"></p>
+            <p v-for="(par, i) in activaFamilia.parrafoEstandar" :key="i" class="bloque-parrafo" v-html="soloEnfasis(par)"></p>
           </div>
           <div v-if="activaFamilia.caracteristicasFijas.length" class="textos-generales-bloque">
             <div class="textos-generales-label">Características fijas</div>
             <ul class="bloque-bullets">
-              <li v-for="(c, i) in activaFamilia.caracteristicasFijas" :key="i" v-html="c"></li>
+              <li v-for="(c, i) in activaFamilia.caracteristicasFijas" :key="i" v-html="soloEnfasis(c)"></li>
             </ul>
           </div>
           <div v-if="activaFamilia.motorEstandar" class="textos-generales-bloque">
             <div class="textos-generales-label">Motor estándar</div>
-            <p class="bloque-parrafo" v-html="activaFamilia.motorEstandar"></p>
+            <p class="bloque-parrafo" v-html="soloEnfasis(activaFamilia.motorEstandar)"></p>
           </div>
           <p v-if="!activaFamilia.parrafoEstandar.length && !activaFamilia.caracteristicasFijas.length && !activaFamilia.motorEstandar" class="detail-vacio-inline">Sin textos cargados. Usá "Editar" para agregar.</p>
         </div>
@@ -1456,7 +1544,8 @@ function confirmarEliminar() {
           <Transition name="slide">
             <div v-if="showNuevaFila" class="tabla-edit-form">
               <input v-model="nuevaFilaForm.golpesPorMinuto" type="number" class="field-input field-input--mono" placeholder="Golpes/min" />
-              <input v-model="nuevaFilaForm.cabezalCodigo" type="text" class="field-input field-input--mono" placeholder="Cabezal" />
+              <input v-model="nuevaFilaForm.cabezalCodigo" type="text" class="field-input field-input--mono" placeholder="Cabezal" maxlength="5" />
+              <input v-model="nuevaFilaForm.cabezalDescripcion" type="text" class="field-input" placeholder="Material del cabezal (ej.: AISI 316)" maxlength="100" />
               <input v-model="nuevaFilaForm.caudalMinLh" type="number" class="field-input" placeholder="Q min (l/h)" step="0.01" />
               <input v-model="nuevaFilaForm.caudalMaxLh" type="number" class="field-input" placeholder="Q máx (l/h)" step="0.01" />
               <input v-model="nuevaFilaForm.presionMaxBar" type="number" class="field-input" placeholder="P máx (bar)" step="0.01" />
@@ -1467,13 +1556,14 @@ function confirmarEliminar() {
 
           <div v-if="activoModelo.tablaDesempeno.length" class="tabla-desempeno">
             <div class="tabla-head">
-              <span>Golpes/min</span><span>Cabezal</span><span>Q mín (l/h)</span><span>Q máx (l/h)</span><span>P máx (bar)</span><span></span>
+              <span>Golpes/min</span><span>Cabezal</span><span>Material</span><span>Q mín (l/h)</span><span>Q máx (l/h)</span><span>P máx (bar)</span><span></span>
             </div>
             <template v-for="fila in activoModelo.tablaDesempeno" :key="fila.id">
               <!-- Fila normal -->
               <div v-if="editandoFila?.id !== fila.id" class="tabla-row">
                 <span class="td-mono">{{ fila.golpesPorMinuto }}</span>
                 <span class="td-mono">{{ fila.cabezalCodigo }}</span>
+                <span>{{ fila.cabezalDescripcion || '—' }}</span>
                 <span>{{ fila.caudalMinLh }}</span>
                 <span>{{ fila.caudalMaxLh }}</span>
                 <span>{{ fila.presionMaxBar }}</span>
@@ -1481,7 +1571,7 @@ function confirmarEliminar() {
                   <button class="btn-icon-sm" title="Editar" @click="abrirEditFila(fila)">
                     <svg viewBox="0 0 16 16" fill="none"><path d="M11 2l3 3-9 9H2v-3L11 2z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
                   </button>
-                  <button class="btn-icon-sm btn-icon-sm--danger" title="Eliminar" :disabled="savingFila" @click="pedirConfirmacion('¿Eliminar esta fila de desempeño? Esta acción no se puede deshacer.', () => eliminarFila(fila))">
+                  <button class="btn-icon-sm btn-icon-sm--danger" title="Eliminar" :disabled="savingFila" @click="pedirConfirmacion('¿Eliminar esta fila de desempeño?', () => eliminarFila(fila))">
                     <svg viewBox="0 0 16 16" fill="none"><path d="M3 5h10M6 5V3h4v2M6 8v5M10 8v5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
                   </button>
                 </div>
@@ -1489,7 +1579,8 @@ function confirmarEliminar() {
               <!-- Fila en edición -->
               <div v-else class="tabla-row tabla-row--edit">
                 <input v-model.number="editFilaForm.golpesPorMinuto" type="number" class="field-input field-input--sm field-input--mono" />
-                <input v-model="editFilaForm.cabezalCodigo" type="text" class="field-input field-input--sm field-input--mono" />
+                <input v-model="editFilaForm.cabezalCodigo" type="text" class="field-input field-input--sm field-input--mono" maxlength="5" />
+                <input v-model="editFilaForm.cabezalDescripcion" type="text" class="field-input field-input--sm" maxlength="100" />
                 <input v-model.number="editFilaForm.caudalMinLh" type="number" class="field-input field-input--sm" step="0.01" />
                 <input v-model.number="editFilaForm.caudalMaxLh" type="number" class="field-input field-input--sm" step="0.01" />
                 <input v-model.number="editFilaForm.presionMaxBar" type="number" class="field-input field-input--sm" step="0.01" />
@@ -1695,11 +1786,17 @@ function confirmarEliminar() {
 
 .ok-msg { font-size: var(--font-size-xs); color: var(--color-success); font-weight: 600; }
 .err-msg { font-size: var(--font-size-xs); color: var(--color-error); }
+.aviso { margin: 0 0 var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); font-size: var(--font-size-sm); animation: aviso-entra 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.aviso--error { color: var(--color-error); background: var(--color-error-light, #fdecec); }
+.aviso--atencion { color: var(--color-warning-dark, #7a4b00); background: var(--color-warning-light, #fff4d6); }
+.inline-form-o { font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+@keyframes aviso-entra { from { opacity: 0; transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .aviso { animation: none; } }
 
 /* ── Tabla de desempeño ──────────────────────────────────────────────────── */
 .tabla-desempeno { display: flex; flex-direction: column; gap: 2px; }
 .tabla-head {
-  display: grid; grid-template-columns: 100px 80px 1fr 1fr 1fr 72px;
+  display: grid; grid-template-columns: 100px 80px 1.4fr 1fr 1fr 1fr 72px;
   padding: 6px var(--space-3);
   font-size: 11px; font-weight: 700; color: var(--color-text-disabled);
   letter-spacing: 0.04em; text-transform: uppercase;
@@ -1708,7 +1805,7 @@ function confirmarEliminar() {
 .tabla-head > *:first-child, .tabla-row > *:first-child { text-align: left; }
 .tabla-head > *:last-child, .tabla-row > *:last-child { text-align: right; }
 .tabla-row {
-  display: grid; grid-template-columns: 100px 80px 1fr 1fr 1fr 72px;
+  display: grid; grid-template-columns: 100px 80px 1.4fr 1fr 1fr 1fr 72px;
   align-items: center; padding: 5px var(--space-3);
   border-radius: var(--radius-md); font-size: var(--font-size-sm);
   transition: background 120ms; gap: var(--space-2);

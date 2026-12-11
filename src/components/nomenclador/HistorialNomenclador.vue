@@ -1,19 +1,29 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import { apiHistorialNomenclador } from '@/api/admin'
+import { useNomencladorAdmin } from '@/composables/useNomencladorAdmin'
 import type { CambioNomenclador } from '@/types'
 
 const cambios = ref<CambioNomenclador[]>([])
 const pagina = shallowRef(0)
 const totalPaginas = shallowRef(1)
 
+const errorCarga = shallowRef('')
+const { nomenclador, estado } = useNomencladorAdmin()
+
 async function cargar(p: number) {
-  const { data } = await apiHistorialNomenclador(p)
-  cambios.value = data.content
-  pagina.value = p
-  totalPaginas.value = Math.max(data.totalPages, 1)
+  errorCarga.value = ''
+  try {
+    const { data } = await apiHistorialNomenclador(p)
+    cambios.value = data.content
+    pagina.value = p
+    totalPaginas.value = Math.max(data.totalPages, 1)
+  } catch {
+    errorCarga.value = 'No se pudo cargar el historial.'
+  }
 }
-onMounted(() => cargar(0))
+// Cada cambio, publicación o vuelta a una versión recarga la planilla y suma una línea acá.
+watch([nomenclador, estado], () => cargar(0), { immediate: true })
 
 const ACCION: Record<string, string> = {
   alta: 'Alta', edicion: 'Edición', baja: 'Baja', reorden: 'Reorden',
@@ -38,6 +48,7 @@ function resumen(c: CambioNomenclador): string {
       <h2>Historial de cambios</h2>
       <p>Quién cambió qué en el nomenclador. Las cotizaciones ya emitidas conservan el texto que tenían.</p>
     </header>
+    <p v-if="errorCarga" class="vacio" role="alert">{{ errorCarga }}</p>
     <table>
       <thead><tr><th>Fecha</th><th>Usuario</th><th>Acción</th><th>Sobre</th><th>Campos</th></tr></thead>
       <tbody>

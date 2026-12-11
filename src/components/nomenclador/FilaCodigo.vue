@@ -75,7 +75,11 @@ async function persistir(activo = props.fila.activo) {
     valorNumerico: borrador.valor === '' ? null : Number(borrador.valor),
     activo,
   })
-  if (!ok) return
+  if (!ok) {
+    // Lo que no se guardó sigue siendo del usuario: la próxima recarga no debe pisarlo.
+    enviado = null
+    return
+  }
   guardado.value = true
   setTimeout(() => (guardado.value = false), 1600)
 }

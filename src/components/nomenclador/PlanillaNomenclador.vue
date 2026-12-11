@@ -240,7 +240,7 @@ async function crearLista(c: CodigoNomenclador) {
                 <input type="checkbox" :checked="posicion.activo" @change="editarPosicion({ activo: !posicion.activo })" />
                 <span class="track"><span class="thumb"></span></span>
               </label>
-              <button class="borrar" :class="{ armado: borradoArmado }" :title="borradoArmado ? 'Hacé clic de nuevo para confirmar' : 'Elimina esta posición y todos sus códigos del nomenclador. No se puede deshacer.'" @click="eliminarPosicion">
+              <button class="borrar" :class="{ armado: borradoArmado }" :title="borradoArmado ? 'Hacé clic de nuevo para confirmar' : 'Elimina esta posición y todos sus códigos del borrador. Hasta que publiques se recupera con Descartar.'" @click="eliminarPosicion">
                 {{ borradoArmado ? `¿Eliminar con sus ${posicion.codigos.length} códigos?` : 'Eliminar posición' }}
               </button>
             </header>
