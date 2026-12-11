@@ -46,6 +46,7 @@ export function adaptarItemResuelto(resuelto, item) {
     tag: item?.tag ?? '',
     detalle: item?.detalle ?? '',
     svgKey: null,
+    imagenUrl: item?.imagenUrl ?? null,
     bloques,
     avisos: resuelto.avisos ?? [],
     equipos: [],

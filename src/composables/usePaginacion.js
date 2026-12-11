@@ -63,8 +63,14 @@ export function usePaginacion(flujoRef, { altoUtil = 930 } = {}) {
   }
 
   watch(flujoRef, programar, { flush: 'post' })
+  // Una imagen mide cero hasta que carga: hay que volver a repartir cuando llega.
+  watch(contenedorMedicion, (el, anterior) => {
+    anterior?.removeEventListener('load', programar, true)
+    el?.addEventListener('load', programar, true)
+  })
   onMounted(() => nextTick(programar))
   onBeforeUnmount(() => {
+    contenedorMedicion.value?.removeEventListener('load', programar, true)
     clearTimeout(timer)
     cancelAnimationFrame(raf)
   })

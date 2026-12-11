@@ -69,8 +69,8 @@ async function crear() {
     nuevo.value = { nombre: '', email: '', roles: ['TECNICO'] }
     showCrear.value = false
     await cargar()
-  } catch {
-    error.value = 'No se pudo crear el usuario.'
+  } catch (e: any) {
+    error.value = e?.response?.data?.error ?? 'No se pudo crear el usuario.'
   } finally {
     saving.value = false
   }
@@ -81,13 +81,18 @@ async function cambiarRoles(id: number) {
     await apiCambiarRoles(id, editRoles.value)
     editId.value = null
     await cargar()
-  } catch {
-    error.value = 'No se pudo cambiar los roles.'
+  } catch (e: any) {
+    error.value = e?.response?.data?.error ?? 'No se pudo cambiar los roles.'
   }
 }
 
 async function cambiarPassword(id: number) {
   if (!editPwd.value.trim()) return
+  if (editPwd.value.length < 8) {
+    error.value = 'La contraseña tiene que tener al menos 8 caracteres.'
+    return
+  }
+  error.value = ''
   try {
     await apiCambiarPasswordAdmin(id, editPwd.value)
     editPwdId.value = null
@@ -101,8 +106,8 @@ async function toggleActivo(u: UsuarioAdmin) {
   try {
     await apiCambiarEstadoUsuario(u.id, !u.activo)
     await cargar()
-  } catch {
-    error.value = 'No se pudo actualizar el usuario.'
+  } catch (e: any) {
+    error.value = e?.response?.data?.error ?? 'No se pudo actualizar el usuario.'
   }
 }
 

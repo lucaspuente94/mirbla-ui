@@ -591,7 +591,6 @@ function quitarImagen() {
               <div v-for="(pagina, idx) in paginas" :key="idx" class="hoja">
                 <div class="hoja-body">
                   <FlowBlock v-for="(b, i) in pagina" :key="i" :block="b" :editable="true" @editar="abrirEditorLocal" />
-                  <img v-if="idx === paginas.length - 1 && borrador?.imagenUrl" :src="borrador.imagenUrl" class="hoja-adjunto-img" alt="" />
                 </div>
                 <div class="hoja-pie">Hoja {{ idx + 1 }} de {{ paginas.length }}</div>
               </div>
@@ -799,5 +798,4 @@ function quitarImagen() {
 .imagen-btn-quitar { font-size: var(--font-size-xs); padding: 2px 8px; }
 
 /* ── Imagen inline en la última hoja del preview ─────────────────────────── */
-.hoja-adjunto-img { max-width: 100%; max-height: 240px; object-fit: contain; display: block; margin: 20px auto 0; }
 </style>

@@ -22,9 +22,12 @@ async function handleLogin() {
     const rol = authStore.rol
     router.push(rol === 'GESTOR' ? '/gestor/catalogo' : '/dashboard')
   } catch (e: unknown) {
-    const status = (e as { response?: { status?: number } })?.response?.status
+    const respuesta = (e as { response?: { status?: number; data?: { error?: string } } })?.response
+    const status = respuesta?.status
     if (status === 401 || status === 403) {
       error.value = 'Email o contraseña incorrectos.'
+    } else if (status === 429) {
+      error.value = respuesta?.data?.error ?? 'Demasiados intentos fallidos. Probá de nuevo en unos minutos.'
     } else {
       error.value = 'Error al conectar con el servidor. Verificá tu conexión.'
     }
